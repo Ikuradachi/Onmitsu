@@ -1,3 +1,9 @@
+## [1.0.2-dev.1](https://github.com/Ikuradachi/Onmitsu/compare/v1.0.1...v1.0.2-dev.1) (2026-12-05)
+
+### 🐛 Bug Fixes
+
+* keep alive when download patch ([77de82b](https://github.com/Ikuradachi/Onmitsu/commit/77de82b5e1acca95a2f39bea0a14128dec53cdf7))
+
 ## [1.0.1](https://github.com/Ikuradachi/Onmitsu/compare/v1.0.0...v1.0.1) (2026-12-04)
 
 ### 🐛 Bug Fixes
