@@ -27,10 +27,20 @@ private fun MutableMethod.returnNullAtZero() = addInstructions(
     """.trimIndent(),
 )
 
+private fun MutableMethod.returnNullTaskAtZero() = addInstructions(
+    0,
+    """
+        const/4 v0, 0x0
+        invoke-static {v0}, Lcom/google/android/gms/tasks/Tasks;->forResult(Ljava/lang/Object;)Lcom/google/android/gms/tasks/Task;
+        move-result-object v0
+        return-object v0
+    """.trimIndent(),
+)
+
 @Suppress("unused")
 val disableTelemetryPatch = bytecodePatch(
     name = "Disable telemetry",
-    description = "Blocks Segment initialization, Mux events, advertising ID lookup, Firebase Analytics pre-init, Crashlytics NDK native loading, Braze session and push flush alarms, and Datadog uploads; disables Firebase Analytics after consent updates, denies automatic Crashlytics uploads, and selects disabled Datadog setup.",
+    description = "Blocks Segment initialization, Singular attribution, Mux events, advertising ID lookup, Firebase Analytics pre-init, Firebase SDK heartbeats, Crashlytics Java/NDK init, Braze session and push flush alarms, and Datadog uploads; disables Firebase Analytics after consent updates, denies automatic Crashlytics uploads, and selects disabled Datadog setup.",
     default = true,
 ) {
     compatibleWith(COMPATIBILITY_CRUNCHYROLL)
@@ -155,5 +165,22 @@ val disableTelemetryPatch = bytecodePatch(
 
         // Target 15: Datadog continuous in-memory upload thread starter
         DatadogUploadSchedulerStartFingerprint.matchAll(1..1).single().method.addInstruction(0, "return-void")
+
+        // Singular attribution SDK (called directly post-consent, independent of Segment)
+        SingularInitFingerprint.matchAll(1..1).single().method.returnFalseAtZero()
+
+        // Braze push-delivery flush AlarmManager scheduler
+        BrazeFlushPushAlarmSchedulerFingerprint.matchAll(1..1).single().method.addInstruction(0, "return-void")
+
+        // Crashlytics Java background init & uncaught exception handler (preserve settingsProvider field)
+        val crashlyticsExMatch = CrashlyticsEnableExceptionHandlingFingerprint.matchAll(1..1).single()
+        crashlyticsExMatch.method.addInstruction(
+            crashlyticsExMatch.instructionMatches.single().index + 1,
+            "return-void",
+        )
+        CrashlyticsDoBackgroundInitFingerprint.matchAll(1..1).single().method.returnNullTaskAtZero()
+
+        // Firebase SDK heartbeat recording
+        FirebaseHeartBeatRegisterFingerprint.matchAll(1..1).single().method.returnNullTaskAtZero()
     }
 }

@@ -256,3 +256,74 @@ object DatadogUploadSchedulerStartFingerprint : Fingerprint(
     },
 )
 
+/**
+ * Matches Singular.init(Context, SingularConfig), which initializes Singular attribution directly
+ * (and is delegated to by Singular.init(Context, String, String)).
+ */
+object SingularInitFingerprint : Fingerprint(
+    definingClass = "Lcom/singular/sdk/Singular;",
+    name = "init",
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.STATIC),
+    parameters = listOf("Landroid/content/Context;", "Lcom/singular/sdk/SingularConfig;"),
+    returnType = "Z",
+)
+
+/**
+ * Matches Braze push-delivery flush alarm scheduler (obfuscated as bo/app/r2.a(J)V),
+ * which schedules com.braze.FLUSH_PUSH_DELIVERY via AlarmManager.
+ */
+object BrazeFlushPushAlarmSchedulerFingerprint : Fingerprint(
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
+    parameters = listOf("J"),
+    returnType = "V",
+    filters = listOf(
+        string("com.braze.FLUSH_PUSH_DELIVERY"),
+        methodCall(definingClass = "Landroid/app/AlarmManager;", name = "set"),
+    ),
+)
+
+/**
+ * Matches CrashlyticsCore.doBackgroundInitializationAsync(SettingsProvider).
+ */
+object CrashlyticsDoBackgroundInitFingerprint : Fingerprint(
+    definingClass = "Lcom/google/firebase/crashlytics/internal/common/CrashlyticsCore;",
+    name = "doBackgroundInitializationAsync",
+    accessFlags = listOf(AccessFlags.PUBLIC),
+    parameters = listOf("Lcom/google/firebase/crashlytics/internal/settings/SettingsProvider;"),
+    returnType = "Lcom/google/android/gms/tasks/Task;",
+)
+
+/**
+ * Matches CrashlyticsController.enableExceptionHandling(...), anchoring on the settingsProvider
+ * assignment so settingsProvider remains non-null while skipping session creation and handler install.
+ */
+object CrashlyticsEnableExceptionHandlingFingerprint : Fingerprint(
+    definingClass = "Lcom/google/firebase/crashlytics/internal/common/CrashlyticsController;",
+    name = "enableExceptionHandling",
+    accessFlags = listOf(AccessFlags.PUBLIC),
+    parameters = listOf(
+        "Ljava/lang/String;",
+        "Ljava/lang/Thread\$UncaughtExceptionHandler;",
+        "Lcom/google/firebase/crashlytics/internal/settings/SettingsProvider;",
+    ),
+    returnType = "V",
+    filters = listOf(
+        fieldAccess(
+            opcode = Opcode.IPUT_OBJECT,
+            definingClass = "Lcom/google/firebase/crashlytics/internal/common/CrashlyticsController;",
+            name = "settingsProvider",
+        ),
+    ),
+)
+
+/**
+ * Matches DefaultHeartBeatController.registerHeartBeat(), which records daily Firebase SDK heartbeats.
+ */
+object FirebaseHeartBeatRegisterFingerprint : Fingerprint(
+    definingClass = "Lcom/google/firebase/heartbeatinfo/DefaultHeartBeatController;",
+    name = "registerHeartBeat",
+    accessFlags = listOf(AccessFlags.PUBLIC),
+    parameters = emptyList(),
+    returnType = "Lcom/google/android/gms/tasks/Task;",
+)
+

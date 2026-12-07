@@ -136,6 +136,55 @@ object DataTransportJobInfoSchedulerFingerprint : Fingerprint(
     ),
 )
 
+/**
+ * Matches DefaultScheduler.schedule(...), the central Google DataTransport entry point above
+ * SQLite EventStore persistence, JobInfoScheduler, and AlarmManagerScheduler.
+ */
+object DataTransportDefaultSchedulerFingerprint : Fingerprint(
+    definingClass = "Lcom/google/android/datatransport/runtime/scheduling/DefaultScheduler;",
+    name = "schedule",
+    accessFlags = listOf(AccessFlags.PUBLIC),
+    parameters = listOf(
+        "Lcom/google/android/datatransport/runtime/TransportContext;",
+        "Lcom/google/android/datatransport/runtime/EventInternal;",
+        "Lcom/google/android/datatransport/TransportScheduleCallback;",
+    ),
+    returnType = "V",
+)
+
+/**
+ * Matches AlarmManagerScheduler.schedule(TransportContext, int, boolean).
+ */
+object DataTransportAlarmManagerSchedulerFingerprint : Fingerprint(
+    definingClass = "Lcom/google/android/datatransport/runtime/scheduling/jobscheduling/AlarmManagerScheduler;",
+    name = "schedule",
+    accessFlags = listOf(AccessFlags.PUBLIC),
+    parameters = listOf("Lcom/google/android/datatransport/runtime/TransportContext;", "I", "Z"),
+    returnType = "V",
+)
+
+/**
+ * Matches Razorpay CoreInitializer.create(Context), auto-run via androidx.startup on cold start.
+ */
+object RazorpayCoreInitializerFingerprint : Fingerprint(
+    definingClass = "Lcom/razorpay/CoreInitializer;",
+    name = "create",
+    accessFlags = listOf(AccessFlags.PUBLIC),
+    parameters = listOf("Landroid/content/Context;"),
+    returnType = "V",
+)
+
+/**
+ * Matches Razorpay RazorpayInitializer.create(Context), which warms up a dummy WebView on API 34+.
+ */
+object RazorpayWebViewInitializerFingerprint : Fingerprint(
+    definingClass = "Lcom/razorpay/RazorpayInitializer;",
+    name = "create",
+    accessFlags = listOf(AccessFlags.PUBLIC),
+    parameters = listOf("Landroid/content/Context;"),
+    returnType = "V",
+)
+
 // ============================================================================
 // Category 2: Scheduled WorkManager Tasks & Background Bloat Workers
 // ============================================================================
