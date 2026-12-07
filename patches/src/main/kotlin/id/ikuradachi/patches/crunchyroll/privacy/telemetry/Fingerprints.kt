@@ -131,12 +131,9 @@ object AppMeasurementContentProviderOnCreateFingerprint : Fingerprint(
  */
 object ScionZzdfInitFingerprint : Fingerprint(
     name = "<init>",
-    accessFlags = listOf(AccessFlags.PRIVATE, AccessFlags.CONSTRUCTOR),
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.CONSTRUCTOR),
     parameters = listOf(
         "Landroid/content/Context;",
-        "Ljava/lang/String;",
-        "Ljava/lang/String;",
-        "Ljava/lang/String;",
         "Landroid/os/Bundle;",
     ),
     returnType = "V",
@@ -170,7 +167,7 @@ object ScionZzdfEnqueueFingerprint : Fingerprint(
  */
 object ScionZzdfTaskRunFingerprint : Fingerprint(
     name = "run",
-    accessFlags = listOf(AccessFlags.PUBLIC),
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
     parameters = emptyList(),
     returnType = "V",
     filters = listOf(

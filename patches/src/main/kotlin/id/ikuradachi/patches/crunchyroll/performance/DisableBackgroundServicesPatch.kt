@@ -30,8 +30,12 @@ val disableBackgroundServicesPatch = bytecodePatch(
         val sessionsInitMatch = FirebaseSessionsInitFingerprint.matchAll(1..1).single()
         sessionsInitMatch.method.addInstruction(sessionsInitMatch.instructionMatches.single().index + 1, "return-void")
 
-        // Target 5: Firebase SessionLifecycleService background binder
-        FirebaseSessionServiceBinderFingerprint.matchAll(1..1).single().method.addInstruction(0, "return-void")
+        // Target 5: Firebase SharedSessionRepositoryImpl background coroutine init
+        val sharedSessionInitMatch = FirebaseSharedSessionRepositoryInitFingerprint.matchAll(1..1).single()
+        sharedSessionInitMatch.method.addInstruction(
+            sharedSessionInitMatch.instructionMatches.single().index + 1,
+            "return-void",
+        )
 
         // Target 6: Google DataTransport JobScheduler upload dispatcher
         DataTransportJobInfoSchedulerFingerprint.matchAll(1..1).single().method.addInstruction(0, "return-void")

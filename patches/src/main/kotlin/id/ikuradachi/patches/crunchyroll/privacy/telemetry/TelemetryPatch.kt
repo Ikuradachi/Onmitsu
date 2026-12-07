@@ -137,7 +137,7 @@ val disableTelemetryPatch = bytecodePatch(
                 Opcode.MOVE_OBJECT, Opcode.SPUT_OBJECT,
             )
             check(
-                implementation.registerCount == 63 && register in 0..15 && branch.registerA == register && validBranch,
+                implementation.registerCount >= 16 && register in 0..15 && branch.registerA == register && validBranch,
             ) { "Unexpected Datadog disabled branch" }
             match.method.replaceInstruction(condition.index, "const/4 v$register, 0x0")
         }
