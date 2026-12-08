@@ -2,6 +2,7 @@ package id.ikuradachi.patches.crunchyroll.privacy.telemetry
 
 import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
+import app.morphe.patcher.extensions.InstructionExtensions.removeInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
 import app.morphe.patcher.patch.bytecodePatch
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
@@ -182,5 +183,18 @@ val disableTelemetryPatch = bytecodePatch(
 
         // Firebase SDK heartbeat recording
         FirebaseHeartBeatRegisterFingerprint.matchAll(1..1).single().method.returnNullTaskAtZero()
+
+        // Mux 100ms playhead polling Timer thread during playback (Timer field is null-checked on release)
+        run {
+            val match = MuxStats100msTimerFingerprint.matchAll(1..1).single()
+            val startIdx = match.instructionMatches[2].index
+            val endIdx = match.instructionMatches.last().index
+            val instructions = requireNotNull(match.method.implementation).instructions
+            check(
+                endIdx - startIdx == 8 &&
+                    (startIdx..endIdx).all { instructions[it].location.labels.isEmpty() },
+            ) { "Unexpected MuxStats 100ms Timer block: $startIdx..$endIdx" }
+            match.method.removeInstructions(startIdx, endIdx - startIdx + 1)
+        }
     }
 }

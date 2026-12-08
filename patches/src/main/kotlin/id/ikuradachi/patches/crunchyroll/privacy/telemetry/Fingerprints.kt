@@ -3,6 +3,7 @@ package id.ikuradachi.patches.crunchyroll.privacy.telemetry
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.InstructionLocation
 import app.morphe.patcher.fieldAccess
+import app.morphe.patcher.literal
 import app.morphe.patcher.methodCall
 import app.morphe.patcher.newInstance
 import app.morphe.patcher.opcode
@@ -325,5 +326,37 @@ object FirebaseHeartBeatRegisterFingerprint : Fingerprint(
     accessFlags = listOf(AccessFlags.PUBLIC),
     parameters = emptyList(),
     returnType = "Lcom/google/android/gms/tasks/Task;",
+)
+
+/**
+ * Matches MuxDataSdk MuxStats initialization (obfuscated as g21/l.invoke),
+ * which creates a java.util.Timer polling playhead state every 100ms during playback.
+ */
+object MuxStats100msTimerFingerprint : Fingerprint(
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
+    returnType = "Ljava/lang/Object;",
+    filters = listOf(
+        string("MuxStats"),
+        string("Exception caught preparing environment"),
+        newInstance("Ljava/util/Timer;"),
+        methodCall(
+            definingClass = "Ljava/util/Timer;",
+            name = "<init>",
+            parameters = emptyList(),
+            returnType = "V",
+            location = InstructionLocation.MatchAfterImmediately(),
+        ),
+        fieldAccess(
+            opcode = Opcode.IPUT_OBJECT,
+            type = "Ljava/util/Timer;",
+            location = InstructionLocation.MatchAfterImmediately(),
+        ),
+        literal(0x64L),
+        methodCall(
+            definingClass = "Ljava/util/Timer;",
+            name = "scheduleAtFixedRate",
+            location = InstructionLocation.MatchAfterImmediately(),
+        ),
+    ),
 )
 
