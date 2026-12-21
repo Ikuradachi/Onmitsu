@@ -267,3 +267,16 @@ object OneTrustConsentLoggingWorkerFingerprint : Fingerprint(
     ),
 )
 
+/**
+ * Matches WorkManager ListenableWorker.Result.Success (R8-obfuscated as androidx.work.c$a$c).
+ */
+object WorkManagerResultSuccessFingerprint : Fingerprint(
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
+    name = "toString",
+    parameters = emptyList(),
+    returnType = "Ljava/lang/String;",
+    filters = listOf(
+        string("Success {mOutputData="),
+    ),
+)
+
