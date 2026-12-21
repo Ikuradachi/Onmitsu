@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file.",
-  "version": "1.2.0",
+  "version": "1.2.1-dev.1",
   "patches": [
     {
       "name": "1080p download quality",
@@ -14,7 +14,9 @@
           "description": null,
           "apkFileType": "APKM_REQUIRED",
           "appIconColor": null,
-          "signatures": null,
+          "signatures": [
+            "1c2dbdd136487d30a37ee0ee380e615e8a2341c0f2ac91165199e54b744c7ec7"
+          ],
           "formFactor": "MOBILE",
           "targets": [
             {
@@ -41,7 +43,9 @@
           "description": null,
           "apkFileType": "APKM_REQUIRED",
           "appIconColor": null,
-          "signatures": null,
+          "signatures": [
+            "1c2dbdd136487d30a37ee0ee380e615e8a2341c0f2ac91165199e54b744c7ec7"
+          ],
           "formFactor": "MOBILE",
           "targets": [
             {
@@ -180,7 +184,9 @@
           "description": null,
           "apkFileType": "APKM_REQUIRED",
           "appIconColor": null,
-          "signatures": null,
+          "signatures": [
+            "1c2dbdd136487d30a37ee0ee380e615e8a2341c0f2ac91165199e54b744c7ec7"
+          ],
           "formFactor": "MOBILE",
           "targets": [
             {
@@ -207,7 +213,9 @@
           "description": null,
           "apkFileType": "APKM_REQUIRED",
           "appIconColor": null,
-          "signatures": null,
+          "signatures": [
+            "1c2dbdd136487d30a37ee0ee380e615e8a2341c0f2ac91165199e54b744c7ec7"
+          ],
           "formFactor": "MOBILE",
           "targets": [
             {
@@ -257,7 +265,9 @@
           "description": null,
           "apkFileType": "APKM_REQUIRED",
           "appIconColor": null,
-          "signatures": null,
+          "signatures": [
+            "1c2dbdd136487d30a37ee0ee380e615e8a2341c0f2ac91165199e54b744c7ec7"
+          ],
           "formFactor": "MOBILE",
           "targets": [
             {
@@ -330,7 +340,9 @@
           "description": null,
           "apkFileType": "APKM_REQUIRED",
           "appIconColor": null,
-          "signatures": null,
+          "signatures": [
+            "1c2dbdd136487d30a37ee0ee380e615e8a2341c0f2ac91165199e54b744c7ec7"
+          ],
           "formFactor": "MOBILE",
           "targets": [
             {
@@ -367,7 +379,9 @@
           "description": null,
           "apkFileType": "APKM_REQUIRED",
           "appIconColor": null,
-          "signatures": null,
+          "signatures": [
+            "1c2dbdd136487d30a37ee0ee380e615e8a2341c0f2ac91165199e54b744c7ec7"
+          ],
           "formFactor": "MOBILE",
           "targets": [
             {
@@ -394,7 +408,9 @@
           "description": null,
           "apkFileType": "APKM_REQUIRED",
           "appIconColor": null,
-          "signatures": null,
+          "signatures": [
+            "1c2dbdd136487d30a37ee0ee380e615e8a2341c0f2ac91165199e54b744c7ec7"
+          ],
           "formFactor": "MOBILE",
           "targets": [
             {
@@ -421,7 +437,9 @@
           "description": null,
           "apkFileType": "APKM_REQUIRED",
           "appIconColor": null,
-          "signatures": null,
+          "signatures": [
+            "1c2dbdd136487d30a37ee0ee380e615e8a2341c0f2ac91165199e54b744c7ec7"
+          ],
           "formFactor": "MOBILE",
           "targets": [
             {
@@ -448,7 +466,9 @@
           "description": null,
           "apkFileType": "APKM_REQUIRED",
           "appIconColor": null,
-          "signatures": null,
+          "signatures": [
+            "1c2dbdd136487d30a37ee0ee380e615e8a2341c0f2ac91165199e54b744c7ec7"
+          ],
           "formFactor": "MOBILE",
           "targets": [
             {
@@ -475,7 +495,9 @@
           "description": null,
           "apkFileType": "APKM_REQUIRED",
           "appIconColor": null,
-          "signatures": null,
+          "signatures": [
+            "1c2dbdd136487d30a37ee0ee380e615e8a2341c0f2ac91165199e54b744c7ec7"
+          ],
           "formFactor": "MOBILE",
           "targets": [
             {
@@ -602,7 +624,9 @@
           "description": null,
           "apkFileType": "APKM_REQUIRED",
           "appIconColor": null,
-          "signatures": null,
+          "signatures": [
+            "1c2dbdd136487d30a37ee0ee380e615e8a2341c0f2ac91165199e54b744c7ec7"
+          ],
           "formFactor": "MOBILE",
           "targets": [
             {
@@ -629,7 +653,9 @@
           "description": null,
           "apkFileType": "APKM_REQUIRED",
           "appIconColor": null,
-          "signatures": null,
+          "signatures": [
+            "1c2dbdd136487d30a37ee0ee380e615e8a2341c0f2ac91165199e54b744c7ec7"
+          ],
           "formFactor": "MOBILE",
           "targets": [
             {
@@ -656,7 +682,9 @@
           "description": null,
           "apkFileType": "APKM_REQUIRED",
           "appIconColor": null,
-          "signatures": null,
+          "signatures": [
+            "1c2dbdd136487d30a37ee0ee380e615e8a2341c0f2ac91165199e54b744c7ec7"
+          ],
           "formFactor": "MOBILE",
           "targets": [
             {
@@ -683,7 +711,9 @@
           "description": null,
           "apkFileType": "APKM_REQUIRED",
           "appIconColor": null,
-          "signatures": null,
+          "signatures": [
+            "1c2dbdd136487d30a37ee0ee380e615e8a2341c0f2ac91165199e54b744c7ec7"
+          ],
           "formFactor": "MOBILE",
           "targets": [
             {
@@ -710,7 +740,9 @@
           "description": null,
           "apkFileType": "APKM_REQUIRED",
           "appIconColor": null,
-          "signatures": null,
+          "signatures": [
+            "1c2dbdd136487d30a37ee0ee380e615e8a2341c0f2ac91165199e54b744c7ec7"
+          ],
           "formFactor": "MOBILE",
           "targets": [
             {
@@ -737,7 +769,9 @@
           "description": null,
           "apkFileType": "APKM_REQUIRED",
           "appIconColor": null,
-          "signatures": null,
+          "signatures": [
+            "1c2dbdd136487d30a37ee0ee380e615e8a2341c0f2ac91165199e54b744c7ec7"
+          ],
           "formFactor": "MOBILE",
           "targets": [
             {
@@ -780,7 +814,9 @@
           "description": null,
           "apkFileType": "APKM_REQUIRED",
           "appIconColor": null,
-          "signatures": null,
+          "signatures": [
+            "1c2dbdd136487d30a37ee0ee380e615e8a2341c0f2ac91165199e54b744c7ec7"
+          ],
           "formFactor": "MOBILE",
           "targets": [
             {
@@ -844,7 +880,9 @@
           "description": null,
           "apkFileType": "APKM_REQUIRED",
           "appIconColor": null,
-          "signatures": null,
+          "signatures": [
+            "1c2dbdd136487d30a37ee0ee380e615e8a2341c0f2ac91165199e54b744c7ec7"
+          ],
           "formFactor": "MOBILE",
           "targets": [
             {
@@ -955,7 +993,9 @@
           "description": null,
           "apkFileType": "APKM_REQUIRED",
           "appIconColor": null,
-          "signatures": null,
+          "signatures": [
+            "1c2dbdd136487d30a37ee0ee380e615e8a2341c0f2ac91165199e54b744c7ec7"
+          ],
           "formFactor": "MOBILE",
           "targets": [
             {
@@ -1028,7 +1068,9 @@
           "description": null,
           "apkFileType": "APKM_REQUIRED",
           "appIconColor": null,
-          "signatures": null,
+          "signatures": [
+            "1c2dbdd136487d30a37ee0ee380e615e8a2341c0f2ac91165199e54b744c7ec7"
+          ],
           "formFactor": "MOBILE",
           "targets": [
             {
@@ -1065,7 +1107,9 @@
           "description": null,
           "apkFileType": "APKM_REQUIRED",
           "appIconColor": null,
-          "signatures": null,
+          "signatures": [
+            "1c2dbdd136487d30a37ee0ee380e615e8a2341c0f2ac91165199e54b744c7ec7"
+          ],
           "formFactor": "MOBILE",
           "targets": [
             {
@@ -1120,7 +1164,9 @@
           "description": null,
           "apkFileType": "APKM_REQUIRED",
           "appIconColor": null,
-          "signatures": null,
+          "signatures": [
+            "1c2dbdd136487d30a37ee0ee380e615e8a2341c0f2ac91165199e54b744c7ec7"
+          ],
           "formFactor": "MOBILE",
           "targets": [
             {
@@ -1157,7 +1203,9 @@
           "description": null,
           "apkFileType": "APKM_REQUIRED",
           "appIconColor": null,
-          "signatures": null,
+          "signatures": [
+            "1c2dbdd136487d30a37ee0ee380e615e8a2341c0f2ac91165199e54b744c7ec7"
+          ],
           "formFactor": "MOBILE",
           "targets": [
             {
@@ -1221,7 +1269,9 @@
           "description": null,
           "apkFileType": "APKM_REQUIRED",
           "appIconColor": null,
-          "signatures": null,
+          "signatures": [
+            "1c2dbdd136487d30a37ee0ee380e615e8a2341c0f2ac91165199e54b744c7ec7"
+          ],
           "formFactor": "MOBILE",
           "targets": [
             {
@@ -1267,7 +1317,9 @@
           "description": null,
           "apkFileType": "APKM_REQUIRED",
           "appIconColor": null,
-          "signatures": null,
+          "signatures": [
+            "1c2dbdd136487d30a37ee0ee380e615e8a2341c0f2ac91165199e54b744c7ec7"
+          ],
           "formFactor": "MOBILE",
           "targets": [
             {
@@ -1313,7 +1365,9 @@
           "description": null,
           "apkFileType": "APKM_REQUIRED",
           "appIconColor": null,
-          "signatures": null,
+          "signatures": [
+            "1c2dbdd136487d30a37ee0ee380e615e8a2341c0f2ac91165199e54b744c7ec7"
+          ],
           "formFactor": "MOBILE",
           "targets": [
             {
@@ -1340,7 +1394,9 @@
           "description": null,
           "apkFileType": "APKM_REQUIRED",
           "appIconColor": null,
-          "signatures": null,
+          "signatures": [
+            "1c2dbdd136487d30a37ee0ee380e615e8a2341c0f2ac91165199e54b744c7ec7"
+          ],
           "formFactor": "MOBILE",
           "targets": [
             {
@@ -1404,7 +1460,9 @@
           "description": null,
           "apkFileType": "APKM_REQUIRED",
           "appIconColor": null,
-          "signatures": null,
+          "signatures": [
+            "1c2dbdd136487d30a37ee0ee380e615e8a2341c0f2ac91165199e54b744c7ec7"
+          ],
           "formFactor": "MOBILE",
           "targets": [
             {
