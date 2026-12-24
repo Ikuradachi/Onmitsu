@@ -1,3 +1,9 @@
+## [1.2.1-dev.2](https://github.com/Ikuradachi/Onmitsu/compare/v1.2.1-dev.1...v1.2.1-dev.2) (2026-12-24)
+
+### 🐛 Bug Fixes
+
+* update Crunchyroll target and fingerprints for 3.132.2 ([4ac2836](https://github.com/Ikuradachi/Onmitsu/commit/4ac283668a3a677ee757c3bf1e43b59dd5d4e7f3))
+
 ## [1.2.1-dev.1](https://github.com/Ikuradachi/Onmitsu/compare/v1.2.0...v1.2.1-dev.1) (2026-12-21)
 
 ### 🐛 Bug Fixes
