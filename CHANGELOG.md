@@ -1,3 +1,9 @@
+## [1.3.0-dev.1](https://github.com/Ikuradachi/Onmitsu/compare/v1.2.1...v1.3.0-dev.1) (2026-12-24)
+
+### ✨ New Features
+
+* **crunchyroll:** block Remote Config SSE, Crashlytics runtime queue, and Braze DUST ([5c1e684](https://github.com/Ikuradachi/Onmitsu/commit/5c1e684a803908ece29c50e55a2ae3a938239d44))
+
 ## [1.2.1](https://github.com/Ikuradachi/Onmitsu/compare/v1.2.0...v1.2.1) (2026-12-24)
 
 ### 🐛 Bug Fixes

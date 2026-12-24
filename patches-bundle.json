@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-24T02:34:09",
-  "description": "## [1.2.1](https://github.com/Ikuradachi/Onmitsu/compare/v1.2.0...v1.2.1) (2026-12-24)\n\n### 🐛 Bug Fixes\n\n* harden bytecode liveness, R8 guards, and extension helpers ([006b8c0](https://github.com/Ikuradachi/Onmitsu/commit/006b8c05a93ae03174b1029dcb3d0c42192eba0c))\n* resolve memory leak, wakelock race, swipe HUD/brightness, and proxy host case bugs ([d5c0a56](https://github.com/Ikuradachi/Onmitsu/commit/d5c0a56da7fb920424f13c74764da1877ad01839))\n* update Crunchyroll target and fingerprints for 3.132.2 ([4ac2836](https://github.com/Ikuradachi/Onmitsu/commit/4ac283668a3a677ee757c3bf1e43b59dd5d4e7f3))",
-  "download_url": "https://github.com/Ikuradachi/Onmitsu/releases/download/v1.2.1/patches-1.2.1.mpp",
+  "created_at": "2026-12-24T04:00:17",
+  "description": "## [1.3.0-dev.1](https://github.com/Ikuradachi/Onmitsu/compare/v1.2.1...v1.3.0-dev.1) (2026-12-24)\n\n### ✨ New Features\n\n* **crunchyroll:** block Remote Config SSE, Crashlytics runtime queue, and Braze DUST ([5c1e684](https://github.com/Ikuradachi/Onmitsu/commit/5c1e684a803908ece29c50e55a2ae3a938239d44))",
+  "download_url": "https://github.com/Ikuradachi/Onmitsu/releases/download/v1.3.0-dev.1/patches-1.3.0-dev.1.mpp",
   "signature_download_url": "",
-  "version": "1.2.1"
+  "version": "1.3.0-dev.1"
 }
