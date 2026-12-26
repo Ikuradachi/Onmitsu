@@ -820,7 +820,14 @@ public final class AniListSyncHelper {
         UNMATCHED.clear();
         UNMATCHED_SEASONS.clear();
         state().clear();
-        save();
+        try {
+            // Unlike saving an empty file, deleting works when the storage is full.
+            File file = file();
+            new File(file.getPath() + ".tmp").delete();
+            if (file.exists() && !file.delete()) save();
+        } catch (Exception e) {
+            Log.w(TAG, "could not delete saved data", e);
+        }
     }
 
     private static void toast(String text) {
