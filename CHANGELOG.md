@@ -1,3 +1,21 @@
+## [1.3.0-dev.3](https://github.com/Ikuradachi/Onmitsu/compare/v1.3.0-dev.2...v1.3.0-dev.3) (2026-12-26)
+
+### 🐛 Bug Fixes
+
+* **crunchyroll:** delete the AniList token even when storage is full ([e593edc](https://github.com/Ikuradachi/Onmitsu/commit/e593edc465c784cf9857674e53088d27e1386628))
+
+## [1.3.0-dev.2](https://github.com/Ikuradachi/Onmitsu/compare/v1.3.0-dev.1...v1.3.0-dev.2) (2026-12-26)
+
+### ✨ New Features
+
+* **crunchyroll:** add experimental AniList sync patch ([00c5a2c](https://github.com/Ikuradachi/Onmitsu/commit/00c5a2c3e5fa26cb6f22b87d3dce9b1659742310))
+
+## [1.3.0-dev.1](https://github.com/Ikuradachi/Onmitsu/compare/v1.2.1...v1.3.0-dev.1) (2026-12-24)
+
+### ✨ New Features
+
+* **crunchyroll:** block Remote Config SSE, Crashlytics runtime queue, and Braze DUST ([5c1e684](https://github.com/Ikuradachi/Onmitsu/commit/5c1e684a803908ece29c50e55a2ae3a938239d44))
+
 ## [1.2.1](https://github.com/Ikuradachi/Onmitsu/compare/v1.2.0...v1.2.1) (2026-12-24)
 
 ### 🐛 Bug Fixes
