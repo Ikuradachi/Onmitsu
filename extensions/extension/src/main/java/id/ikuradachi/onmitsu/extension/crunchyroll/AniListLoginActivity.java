@@ -1,6 +1,7 @@
 package id.ikuradachi.onmitsu.extension.crunchyroll;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -75,8 +76,20 @@ public final class AniListLoginActivity extends Activity {
         button.setText(id(context, connected ? "connected_apps_disconnect" : "connected_apps_connect", "string"));
         button.setOnClickListener(view -> {
             if (connected) {
-                AniListSyncHelper.deleteAll();
-                refreshRow();
+                AlertDialog dialog = new AlertDialog.Builder(context,
+                        android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                        .setTitle("Disconnect AniList?")
+                        .setMessage("Removes your AniList login and saved season matches from this device.")
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .setPositiveButton(id(context, "connected_apps_disconnect", "string"), (d, w) -> {
+                            AniListSyncHelper.deleteAll();
+                            refreshRow();
+                        })
+                        .show();
+                for (int which : new int[]{AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE}) {
+                    TextView action = dialog.getButton(which);
+                    if (action != null) action.setTextColor(0xFFFF640A);
+                }
             } else {
                 AniListSyncHelper.startLogin(context);
             }

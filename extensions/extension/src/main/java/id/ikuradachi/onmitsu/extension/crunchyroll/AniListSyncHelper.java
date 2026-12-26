@@ -102,6 +102,7 @@ public final class AniListSyncHelper {
     private static volatile Object contentService;
 
     private static Properties state;
+    private static boolean stateLoaded;
 
     // Used only on the worker thread.
     private static final Map<String, Object> PANELS = new HashMap<>();
@@ -174,6 +175,13 @@ public final class AniListSyncHelper {
         }
     }
 
+    /** Episode or AniList entry no longer exists; retrying cannot succeed. */
+    private static final class PermanentSyncException extends IOException {
+        PermanentSyncException(String message) {
+            super(message);
+        }
+    }
+
     // Hooks. They must return immediately and never throw.
 
     /** Called on every playhead save: on play, on pause and every 10 seconds. */
@@ -240,6 +248,10 @@ public final class AniListSyncHelper {
                 disconnect();
                 toast("AniList disconnected, connect again");
                 return;
+            } catch (PermanentSyncException e) {
+                Log.w(TAG, "dropping unrecoverable sync for " + id, e);
+                remove(PENDING + id);
+                UNMATCHED.add(id);
             } catch (Exception e) {
                 Log.w(TAG, "sync failed for " + id + ", will retry", e);
                 boolean limited = e instanceof RateLimitException;
@@ -265,7 +277,7 @@ public final class AniListSyncHelper {
         JSONObject media = graphql("query($id:Int){Media(id:$id){episodes title{userPreferred} "
                 + "mediaListEntry{status progress}}}", new JSONObject().put("id", mediaId), true)
                 .optJSONObject("Media");
-        if (media == null) throw new IOException("AniList media not found: " + mediaId);
+        if (media == null) throw new PermanentSyncException("AniList media not found: " + mediaId);
         Integer total = media.isNull("episodes") ? null : (Integer) media.getInt("episodes");
         JSONObject entry = media.optJSONObject("mediaListEntry");
         int progress = AniListMatcher.progressToSend(number, total,
@@ -759,30 +771,36 @@ public final class AniListSyncHelper {
 
     private static synchronized Properties state() {
         if (state == null) {
-            state = new Properties();
+            Properties loaded = new Properties();
             try {
                 File file = file();
                 if (file.exists()) {
                     try (InputStream in = new FileInputStream(file)) {
-                        state.load(in);
+                        loaded.load(in);
                     }
                 }
+                state = loaded;
+                stateLoaded = true;
             } catch (Exception e) {
                 Log.w(TAG, "could not read saved data", e);
+                return loaded;
             }
         }
         return state;
     }
 
     private static void save() {
+        if (!stateLoaded) return;
+        File next = null;
         try {
             File file = file();
-            File next = new File(file.getPath() + ".tmp");
+            next = new File(file.getPath() + ".tmp");
             try (OutputStream out = new FileOutputStream(next)) {
                 state().store(out, null);
             }
             if (!next.renameTo(file)) throw new IOException("rename failed");
         } catch (Exception e) {
+            if (next != null) next.delete();
             Log.w(TAG, "could not save data", e);
         }
     }
@@ -869,7 +887,8 @@ public final class AniListSyncHelper {
         UNMATCHED_SEASONS.clear();
         retryAt = 0;
         retryDelay = MIN_RETRY_MS;
-        state().clear();
+        state = new Properties();
+        stateLoaded = true;
         try {
             // Unlike saving an empty file, deleting works when the storage is full.
             File file = file();
@@ -898,7 +917,7 @@ public final class AniListSyncHelper {
         Object panel = PANELS.get(id);
         if (panel == null) {
             List<?> panels = data(call(service, "getPanels", id, null));
-            if (panels.isEmpty()) throw new IllegalStateException("no panel for " + id);
+            if (panels.isEmpty()) throw new PermanentSyncException("no panel for " + id);
             panel = panels.get(0);
             PANELS.put(id, panel);
         }
