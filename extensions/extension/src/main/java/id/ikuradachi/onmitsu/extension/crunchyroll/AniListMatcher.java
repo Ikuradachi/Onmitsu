@@ -139,7 +139,20 @@ final class AniListMatcher {
             return byCount(count, entries, false, null);
         }
         result.keySet().retainAll(ordered);
-        Set<Integer> named = new HashSet<>(ordered);
+        // Drop a lone match from another entry whose air date contradicts the episode.
+        Map<Integer, Integer> counts = new HashMap<>();
+        for (Ref ref : result.values()) counts.merge(ref.id, 1, Integer::sum);
+        boolean hasRun = false;
+        for (int n : counts.values()) if (n >= 2) hasRun = true;
+        if (hasRun) {
+            result.entrySet().removeIf(e -> {
+                Ref ref = e.getValue();
+                LocalDate epDate = episodes.get(e.getKey()).date;
+                return counts.get(ref.id) == 1 && ref.date != null && epDate != null
+                        && Math.abs(ChronoUnit.DAYS.between(ref.date, epDate)) > 7;
+            });
+        }
+        Set<Integer> named = new HashSet<>(result.keySet());
 
         // 3. Air dates, only when a neighbouring episode continues the same numbering.
         Map<Integer, Ref> dated = new TreeMap<>();

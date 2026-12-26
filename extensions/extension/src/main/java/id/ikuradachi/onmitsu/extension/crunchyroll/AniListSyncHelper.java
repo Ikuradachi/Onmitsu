@@ -897,6 +897,12 @@ public final class AniListSyncHelper {
         } catch (Exception e) {
             Log.w(TAG, "could not delete saved data", e);
         }
+        WORKER.execute(new Job(true, () -> {
+            PANELS.clear();
+            SEARCHES.clear();
+            TITLES.clear();
+            limitedUntil = 0;
+        }));
     }
 
     private static void toast(String text) {

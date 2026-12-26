@@ -95,6 +95,39 @@ public class AniListMatcherTest {
         assertEquals(-1, AniListMatcher.progressToSend(9, 12, "REPEATING", 2));
     }
 
+    @Test
+    public void isolatedForeignTitleWithWrongDateIsDropped() {
+        List<AniListMatcher.Episode> eps = new ArrayList<>();
+        AniListMatcher.Entry main = new AniListMatcher.Entry(100, 12, LocalDate.of(2025, 1, 1));
+        for (int i = 1; i <= 11; i++) {
+            LocalDate d = LocalDate.of(2025, 1, 1).plusWeeks(i - 1);
+            eps.add(new AniListMatcher.Episode("Unique Title " + i, d));
+            main.add(i, d, "Unique Title " + i);
+        }
+        LocalDate d12 = LocalDate.of(2025, 1, 1).plusWeeks(11);
+        eps.add(new AniListMatcher.Episode("Epilogue", d12));
+        main.add(12, d12, "The Final Chapter");
+
+        AniListMatcher.Entry oldOva = new AniListMatcher.Entry(200, 1, LocalDate.of(2020, 5, 1));
+        oldOva.add(1, LocalDate.of(2020, 5, 1), "Epilogue");
+        AniListMatcher.Ref ep12 = AniListMatcher.match(eps, Arrays.asList(main, oldOva)).get(11);
+        assertNotNull("ep12", ep12);
+        assertEquals(100, ep12.id);
+        assertEquals(12, ep12.number);
+
+        AniListMatcher.Entry shortMain = new AniListMatcher.Entry(100, 11, LocalDate.of(2025, 1, 1));
+        for (int i = 1; i <= 11; i++) {
+            LocalDate d = LocalDate.of(2025, 1, 1).plusWeeks(i - 1);
+            shortMain.add(i, d, "Unique Title " + i);
+        }
+        AniListMatcher.Entry bundledOva = new AniListMatcher.Entry(200, 1, d12);
+        bundledOva.add(1, d12, "Epilogue");
+        AniListMatcher.Ref ovaMatch = AniListMatcher.match(eps, Arrays.asList(shortMain, bundledOva)).get(11);
+        assertNotNull("ovaMatch", ovaMatch);
+        assertEquals(200, ovaMatch.id);
+        assertEquals(1, ovaMatch.number);
+    }
+
     /** Runs of consecutive matches as "first-last=entry:first episode", counting from 1. */
     private static String shape(String season) throws Exception {
         List<AniListMatcher.Episode> episodes = new ArrayList<>();
