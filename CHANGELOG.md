@@ -1,3 +1,9 @@
+## [1.3.0-dev.2](https://github.com/Ikuradachi/Onmitsu/compare/v1.3.0-dev.1...v1.3.0-dev.2) (2026-12-26)
+
+### ✨ New Features
+
+* **crunchyroll:** add experimental AniList sync patch ([00c5a2c](https://github.com/Ikuradachi/Onmitsu/commit/00c5a2c3e5fa26cb6f22b87d3dce9b1659742310))
+
 ## [1.3.0-dev.1](https://github.com/Ikuradachi/Onmitsu/compare/v1.2.1...v1.3.0-dev.1) (2026-12-24)
 
 ### ✨ New Features
