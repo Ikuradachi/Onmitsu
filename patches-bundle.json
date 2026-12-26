@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-26T06:30:53",
-  "description": "## [1.3.0-dev.3](https://github.com/Ikuradachi/Onmitsu/compare/v1.3.0-dev.2...v1.3.0-dev.3) (2026-12-26)\n\n### 🐛 Bug Fixes\n\n* **crunchyroll:** delete the AniList token even when storage is full ([e593edc](https://github.com/Ikuradachi/Onmitsu/commit/e593edc465c784cf9857674e53088d27e1386628))",
-  "download_url": "https://github.com/Ikuradachi/Onmitsu/releases/download/v1.3.0-dev.3/patches-1.3.0-dev.3.mpp",
+  "created_at": "2026-12-26T14:45:25",
+  "description": "## [1.3.0-dev.4](https://github.com/Ikuradachi/Onmitsu/compare/v1.3.0-dev.3...v1.3.0-dev.4) (2026-12-26)\n\n### 🐛 Bug Fixes\n\n* **crunchyroll:** confirm AniList disconnect, guard state load, drop permanent sync errors ([4046a37](https://github.com/Ikuradachi/Onmitsu/commit/4046a3722905c317df674af20bcc0608b24e3462))\n* **crunchyroll:** drop distant foreign title collisions and clear caches on disconnect ([9fd80ef](https://github.com/Ikuradachi/Onmitsu/commit/9fd80ef5f5742973692a84759a9b0aa4e292e86e))\n* **crunchyroll:** harden AniList sync matching, retry backoff, and null guards ([4e3c552](https://github.com/Ikuradachi/Onmitsu/commit/4e3c5528896ef597c0318cf8cdb32df1c91e5043))",
+  "download_url": "https://github.com/Ikuradachi/Onmitsu/releases/download/v1.3.0-dev.4/patches-1.3.0-dev.4.mpp",
   "signature_download_url": "",
-  "version": "1.3.0-dev.3"
+  "version": "1.3.0-dev.4"
 }

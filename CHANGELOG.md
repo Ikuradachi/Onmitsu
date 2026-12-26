@@ -1,3 +1,11 @@
+## [1.3.0-dev.4](https://github.com/Ikuradachi/Onmitsu/compare/v1.3.0-dev.3...v1.3.0-dev.4) (2026-12-26)
+
+### 🐛 Bug Fixes
+
+* **crunchyroll:** confirm AniList disconnect, guard state load, drop permanent sync errors ([4046a37](https://github.com/Ikuradachi/Onmitsu/commit/4046a3722905c317df674af20bcc0608b24e3462))
+* **crunchyroll:** drop distant foreign title collisions and clear caches on disconnect ([9fd80ef](https://github.com/Ikuradachi/Onmitsu/commit/9fd80ef5f5742973692a84759a9b0aa4e292e86e))
+* **crunchyroll:** harden AniList sync matching, retry backoff, and null guards ([4e3c552](https://github.com/Ikuradachi/Onmitsu/commit/4e3c5528896ef597c0318cf8cdb32df1c91e5043))
+
 ## [1.3.0-dev.3](https://github.com/Ikuradachi/Onmitsu/compare/v1.3.0-dev.2...v1.3.0-dev.3) (2026-12-26)
 
 ### 🐛 Bug Fixes
