@@ -1,3 +1,9 @@
+## [1.3.0-dev.3](https://github.com/Ikuradachi/Onmitsu/compare/v1.3.0-dev.2...v1.3.0-dev.3) (2026-12-26)
+
+### 🐛 Bug Fixes
+
+* **crunchyroll:** delete the AniList token even when storage is full ([e593edc](https://github.com/Ikuradachi/Onmitsu/commit/e593edc465c784cf9857674e53088d27e1386628))
+
 ## [1.3.0-dev.2](https://github.com/Ikuradachi/Onmitsu/compare/v1.3.0-dev.1...v1.3.0-dev.2) (2026-12-26)
 
 ### ✨ New Features
