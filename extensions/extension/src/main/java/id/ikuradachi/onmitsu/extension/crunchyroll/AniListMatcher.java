@@ -85,14 +85,17 @@ final class AniListMatcher {
     /** AniList searches to try in order, while episodes are still unmatched. */
     static List<String> queries(String series, String season) {
         List<String> queries = new ArrayList<>();
-        queries.add(series);
-        String name = season.replaceAll("\\s*[(\\[][^)\\]]*[)\\]]", "").split(": Season", 2)[0].trim();
+        if (series != null && !series.isEmpty()) queries.add(series);
+        String name = season == null ? ""
+                : season.replaceAll("\\s*[(\\[][^)\\]]*[)\\]]", "").split(": Season", 2)[0].trim();
         if (!name.isEmpty() && !GENERIC_SEASON.matcher(name).matches()
-                && !normalize(name).equals(normalize(series))) {
+                && (series == null || !normalize(name).equals(normalize(series)))) {
             queries.add(name);
         }
-        String plain = series.replaceAll("[^\\p{L}\\p{N}_\\s]", " ").replaceAll("\\s+", " ").trim();
-        if (!plain.equals(series)) queries.add(plain);
+        if (series != null && !series.isEmpty()) {
+            String plain = series.replaceAll("[^\\p{L}\\p{N}_\\s]", " ").replaceAll("\\s+", " ").trim();
+            if (!plain.isEmpty() && !plain.equals(series)) queries.add(plain);
+        }
         return queries;
     }
 

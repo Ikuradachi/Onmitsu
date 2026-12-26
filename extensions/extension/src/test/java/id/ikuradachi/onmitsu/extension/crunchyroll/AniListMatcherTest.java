@@ -78,6 +78,9 @@ public class AniListMatcherTest {
                 AniListMatcher.queries("86 EIGHTY-SIX", "86 EIGHTY-SIX (English Dub)"));
         assertEquals(Arrays.asList("MONOGATARI Series", "Bakemonogatari"),
                 AniListMatcher.queries("MONOGATARI Series", "Bakemonogatari"));
+        assertEquals(Arrays.asList("!!!"), AniListMatcher.queries("!!!", ""));
+        assertEquals(Arrays.asList(), AniListMatcher.queries("", ""));
+        assertEquals(Arrays.asList("Bakemonogatari"), AniListMatcher.queries(null, "Bakemonogatari"));
     }
 
     @Test

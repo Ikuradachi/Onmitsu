@@ -157,7 +157,7 @@ public final class AniListSeasonLine extends TextView {
                 .setPositiveButton("Save", (dialog, which) -> {
                     Set<Integer> chosen = ticked(options, checked);
                     if (checked[off]) {
-                        choose(AniListSyncHelper.OFF);
+                        if (!AniListSyncHelper.isOff(seasonId)) choose(AniListSyncHelper.OFF);
                     } else if (!chosen.equals(AniListSyncHelper.currentEntries(seasonId))) {
                         choose(chosen.toString().replaceAll("[\\[\\] ]", ""));
                     }
@@ -211,7 +211,8 @@ public final class AniListSeasonLine extends TextView {
         AlertDialog dialog = builder.show();
         for (int which : new int[]{AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE,
                 AlertDialog.BUTTON_NEUTRAL}) {
-            dialog.getButton(which).setTextColor(BUTTON_COLORS);
+            TextView button = dialog.getButton(which);
+            if (button != null) button.setTextColor(BUTTON_COLORS);
         }
         return dialog;
     }
