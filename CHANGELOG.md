@@ -1,3 +1,9 @@
+## [1.3.0-dev.7](https://github.com/Ikuradachi/Onmitsu/compare/v1.3.0-dev.6...v1.3.0-dev.7) (2026-12-27)
+
+### 🐛 Bug Fixes
+
+* **crunchyroll:** adapt player toolbar fit for PiP and screen lock ([cabccf7](https://github.com/Ikuradachi/Onmitsu/commit/cabccf7dd354075e7ef99adbe6fded478faeb576))
+
 ## [1.3.0-dev.6](https://github.com/Ikuradachi/Onmitsu/compare/v1.3.0-dev.5...v1.3.0-dev.6) (2026-12-27)
 
 ### 🐛 Bug Fixes
