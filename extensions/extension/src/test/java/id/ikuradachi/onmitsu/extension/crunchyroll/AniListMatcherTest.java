@@ -30,6 +30,8 @@ public class AniListMatcherTest {
         assertEquals("1-1=7311:1", shape("The Disappearance of Haruhi Suzumiya"));
         // Recaps in between stay unmatched.
         assertEquals("1-11=116589:1 13-19=131586:1 21-23=131586:8 25-26=131586:11", shape("86 EIGHTY-SIX"));
+        // Bundled OVA stays unmatched.
+        assertEquals("1-25=139630:1", shape("My Hero Academia S6"));
     }
 
     @Test

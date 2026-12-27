@@ -39,6 +39,7 @@ import java.util.Properties;
 import java.util.Scanner;
 import java.util.Set;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.Callable;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -72,6 +73,7 @@ public final class AniListSyncHelper {
     private static final int ANIZIP_TIMEOUT_MS = 5_000;
     private static final int ANIZIP_MAX_FAILURES = 2;
     private static final long ANIZIP_COOLDOWN_MS = TimeUnit.MINUTES.toMillis(5);
+    private static final long UNMATCHED_SEASON_TTL_MS = TimeUnit.HOURS.toMillis(24);
     private static final long LOGIN_WINDOW_MS = TimeUnit.MINUTES.toMillis(10);
     private static final long MIN_RETRY_MS = TimeUnit.MINUTES.toMillis(1);
     private static final long MAX_RETRY_MS = TimeUnit.HOURS.toMillis(1);
@@ -102,7 +104,7 @@ public final class AniListSyncHelper {
     });
 
     private static final Set<String> UNMATCHED = ConcurrentHashMap.newKeySet();
-    private static final Set<String> UNMATCHED_SEASONS = ConcurrentHashMap.newKeySet();
+    private static final Map<String, Long> UNMATCHED_SEASONS = new ConcurrentHashMap<>();
     private static volatile Object contentService;
 
     private static Properties state;
@@ -158,10 +160,6 @@ public final class AniListSyncHelper {
     /** Receives a result on the main thread, or the reason there is none. */
     interface Callback<T> {
         void done(T result, String error);
-    }
-
-    private interface Lookup<T> {
-        T run() throws Exception;
     }
 
     /** AniList no longer accepts the token. */
@@ -327,7 +325,7 @@ public final class AniListSyncHelper {
         record(originals);
         season = canonicalSeason;
         if (OFF.equals(get(CHOICE + season))) return null;
-        if (get(MATCH + id) == null && !UNMATCHED_SEASONS.contains(season)) {
+        if (get(MATCH + id) == null && !isUnmatchedSeason(season)) {
             matchSeason(loadSeason(service, season));
         }
         return get(MATCH + id);
@@ -524,11 +522,19 @@ public final class AniListSyncHelper {
         return original != null ? original : seasonId;
     }
 
+    private static boolean isUnmatchedSeason(String season) {
+        Long until = UNMATCHED_SEASONS.get(season);
+        if (until == null) return false;
+        if (System.currentTimeMillis() < until) return true;
+        UNMATCHED_SEASONS.remove(season, until);
+        return false;
+    }
+
     /** Whether a check, a sync or the user has already decided about this season. */
     static boolean isDecided(String seasonId) {
         String season = canonical(seasonId);
         return season != null && (get(SUMMARY + season) != null || OFF.equals(get(CHOICE + season))
-                || UNMATCHED_SEASONS.contains(season));
+                || isUnmatchedSeason(season));
     }
 
     /** What is saved about a season, without any request. */
@@ -626,12 +632,12 @@ public final class AniListSyncHelper {
         });
     }
 
-    private static <T> void lookUp(Callback<T> callback, Lookup<T> lookup) {
+    private static <T> void lookUp(Callback<T> callback, Callable<T> lookup) {
         WORKER.execute(new Job(false, () -> {
             T result = null;
             String error = null;
             try {
-                result = lookup.run();
+                result = lookup.call();
             } catch (RateLimitException e) {
                 error = "AniList: busy, try again in " + (e.waitMs / 1000 + 1) + " s";
             } catch (Exception e) {
@@ -702,6 +708,7 @@ public final class AniListSyncHelper {
             context.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(LOGIN_URL))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         } catch (ActivityNotFoundException e) {
+            remove(LOGIN_STARTED);
             toast("No browser found to open AniList");
         }
     }
@@ -808,10 +815,13 @@ public final class AniListSyncHelper {
 
     // Saved state. Kept out of shared preferences, which Crunchyroll includes in cloud backups.
 
-    private static File file() throws Exception {
-        Application app = (Application) Class.forName("android.app.ActivityThread")
+    private static Application app() throws Exception {
+        return (Application) Class.forName("android.app.ActivityThread")
                 .getMethod("currentApplication").invoke(null);
-        return new File(app.getNoBackupFilesDir(), "onmitsu_anilist.properties");
+    }
+
+    private static File file() throws Exception {
+        return new File(app().getNoBackupFilesDir(), "onmitsu_anilist.properties");
     }
 
     private static synchronized Properties state() {
@@ -874,7 +884,7 @@ public final class AniListSyncHelper {
         state().entrySet().removeIf(entry -> ((String) entry.getKey()).startsWith(MATCH)
                 && ((String) entry.getValue()).endsWith(":" + season));
         if (saved.isEmpty()) {
-            UNMATCHED_SEASONS.add(season);
+            UNMATCHED_SEASONS.put(season, System.currentTimeMillis() + UNMATCHED_SEASON_TTL_MS);
         } else {
             state().putAll(saved);
         }
@@ -955,9 +965,7 @@ public final class AniListSyncHelper {
     private static void toast(String text) {
         MAIN.post(() -> {
             try {
-                Application app = (Application) Class.forName("android.app.ActivityThread")
-                        .getMethod("currentApplication").invoke(null);
-                Toast.makeText(app, text, Toast.LENGTH_LONG).show();
+                Toast.makeText(app(), text, Toast.LENGTH_LONG).show();
             } catch (Exception e) {
                 Log.w(TAG, "could not show message", e);
             }

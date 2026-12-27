@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Consumer;
 
 /** The line under the season name that shows, and lets the user change, the AniList match. */
 @SuppressLint({"ViewConstructor", "AppCompatCustomView"})
@@ -117,12 +118,8 @@ public final class AniListSeasonLine extends TextView {
         setText(text);
     }
 
-    private interface Next<T> {
-        void run(T result);
-    }
-
     /** Shows the outcome, unless the user has moved to another season or closed the page. */
-    private <T> AniListSyncHelper.Callback<T> showing(Next<T> next) {
+    private <T> AniListSyncHelper.Callback<T> showing(Consumer<T> next) {
         int token = requestToken;
         return (result, error) -> {
             if (token != requestToken || page.isFinishing() || page.isDestroyed()) return;
@@ -131,7 +128,7 @@ public final class AniListSeasonLine extends TextView {
             if (error != null) {
                 setText(error);
             } else if (next != null) {
-                next.run(result);
+                next.accept(result);
             }
         };
     }
