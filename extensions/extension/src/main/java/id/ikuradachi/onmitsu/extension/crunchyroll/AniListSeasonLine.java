@@ -34,6 +34,7 @@ public final class AniListSeasonLine extends TextView {
     private String seasonId;
     private String seasonTitle;
     private boolean busy;
+    private int requestToken;
 
     /** Called when an anime page shows a season; must never throw. */
     public static void onSeasonSelected(Activity page, Object season) {
@@ -47,10 +48,15 @@ public final class AniListSeasonLine extends TextView {
                 line = new AniListSeasonLine(page, picker);
                 parent.addView(line, parent.indexOfChild(picker) + 1);
             }
-            line.seasonId = (String) season.getClass().getMethod("getId").invoke(season);
+            String nextId = (String) season.getClass().getMethod("getId").invoke(season);
             line.seasonTitle = (String) season.getClass().getMethod("getTitle").invoke(season);
-            line.busy = false;
-            line.refresh();
+            boolean changed = nextId == null ? line.seasonId != null : !nextId.equals(line.seasonId);
+            line.seasonId = nextId;
+            if (changed) {
+                line.requestToken++;
+                line.busy = false;
+            }
+            if (!line.busy) line.refresh();
         } catch (Throwable t) {
             Log.w(TAG, "could not show the AniList line", t);
         }
@@ -106,6 +112,7 @@ public final class AniListSeasonLine extends TextView {
     }
 
     private void start(String text) {
+        requestToken++;
         busy = true;
         setText(text);
     }
@@ -116,9 +123,9 @@ public final class AniListSeasonLine extends TextView {
 
     /** Shows the outcome, unless the user has moved to another season or closed the page. */
     private <T> AniListSyncHelper.Callback<T> showing(Next<T> next) {
-        String asked = seasonId;
+        int token = requestToken;
         return (result, error) -> {
-            if (!asked.equals(seasonId) || page.isFinishing() || page.isDestroyed()) return;
+            if (token != requestToken || page.isFinishing() || page.isDestroyed()) return;
             busy = false;
             refresh();
             if (error != null) {

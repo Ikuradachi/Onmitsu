@@ -179,7 +179,7 @@ final class AniListMatcher {
         if (result.isEmpty()) {
             return count == 0 ? result : byCount(count, entries, true, episodes.get(0).date);
         }
-        fillGaps(result, count, byId);
+        fillGaps(result, episodes, byId);
         return result;
     }
 
@@ -253,7 +253,8 @@ final class AniListMatcher {
     }
 
     /** Fills holes only where the matched episodes around them leave exactly the right room. */
-    private static void fillGaps(TreeMap<Integer, Ref> result, int count, Map<Integer, Entry> byId) {
+    private static void fillGaps(TreeMap<Integer, Ref> result, List<Episode> episodes, Map<Integer, Entry> byId) {
+        int count = episodes.size();
         List<Integer> matched = new ArrayList<>(result.keySet());
         for (int k = 1; k < matched.size(); k++) {
             int from = matched.get(k - 1);
@@ -266,10 +267,25 @@ final class AniListMatcher {
         if (result.get(first).number == first + 1) fill(result, 0, first, first);
         int last = matched.get(matched.size() - 1);
         Ref end = result.get(last);
-        Integer total = byId.get(end.id).total;
-        if (total != null && total == end.number + count - 1 - last) {
+        Entry entry = byId.get(end.id);
+        if (entry.total != null && entry.total == end.number + count - 1 - last
+                && !tailDateContradicts(episodes, last, end, entry)) {
             fill(result, last + 1, count, last);
         }
+    }
+
+    /** Refuses tail fill when a known episode air date is a week or more away (e.g. a recap). */
+    private static boolean tailDateContradicts(List<Episode> episodes, int last, Ref end, Entry entry) {
+        // shortcut: cannot catch a pre-finale recap when AniList/ani.zip has no air date for the finale yet.
+        for (int i = last + 1; i < episodes.size(); i++) {
+            Ref expected = entry.refs.get(end.number + i - last);
+            LocalDate epDate = episodes.get(i).date;
+            if (expected != null && expected.date != null && epDate != null
+                    && Math.abs(ChronoUnit.DAYS.between(expected.date, epDate)) >= 7) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void fill(Map<Integer, Ref> result, int from, int to, int anchor) {

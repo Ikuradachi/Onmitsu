@@ -2,6 +2,7 @@ package id.ikuradachi.onmitsu.extension.crunchyroll;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
@@ -126,6 +127,24 @@ public class AniListMatcherTest {
         assertNotNull("ovaMatch", ovaMatch);
         assertEquals(200, ovaMatch.id);
         assertEquals(1, ovaMatch.number);
+    }
+
+    @Test
+    public void preFinaleRecapIsNotFilledAsFinalEpisode() {
+        LocalDate start = LocalDate.of(2025, 1, 1);
+        List<AniListMatcher.Episode> eps = new ArrayList<>();
+        AniListMatcher.Entry entry = new AniListMatcher.Entry(500, 12, start);
+        for (int i = 1; i <= 11; i++) {
+            LocalDate d = start.plusWeeks(i - 1);
+            eps.add(new AniListMatcher.Episode("Episode Title " + i, d));
+            entry.add(i, d, "Episode Title " + i);
+        }
+        eps.add(new AniListMatcher.Episode("Recap Special 11.5", start.plusWeeks(11)));
+        entry.add(12, start.plusWeeks(12), "The Grand Finale");
+
+        Map<Integer, AniListMatcher.Ref> matches = AniListMatcher.match(eps, Arrays.asList(entry));
+        assertEquals(11, matches.size());
+        assertNull(matches.get(11));
     }
 
     /** Runs of consecutive matches as "first-last=entry:first episode", counting from 1. */

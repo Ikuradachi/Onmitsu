@@ -68,6 +68,10 @@ public final class AniListSyncHelper {
     private static final String SCHEDULE_FIELDS = " airingSchedule(perPage:50){nodes{episode airingAt}}";
 
     private static final double WATCHED = 0.8;
+    private static final int API_TIMEOUT_MS = 20_000;
+    private static final int ANIZIP_TIMEOUT_MS = 5_000;
+    private static final int ANIZIP_MAX_FAILURES = 2;
+    private static final long ANIZIP_COOLDOWN_MS = TimeUnit.MINUTES.toMillis(5);
     private static final long LOGIN_WINDOW_MS = TimeUnit.MINUTES.toMillis(10);
     private static final long MIN_RETRY_MS = TimeUnit.MINUTES.toMillis(1);
     private static final long MAX_RETRY_MS = TimeUnit.HOURS.toMillis(1);
@@ -109,6 +113,8 @@ public final class AniListSyncHelper {
     private static final Map<String, JSONArray> SEARCHES = new HashMap<>();
     private static final Map<Integer, String> TITLES = new HashMap<>();
     private static long limitedUntil;
+    private static int aniZipFailures;
+    private static long aniZipDisabledUntil;
     private static volatile long retryAt;
     private static volatile long retryDelay = MIN_RETRY_MS;
 
@@ -305,19 +311,21 @@ public final class AniListSyncHelper {
         String season = (String) get(meta, "getSeasonId");
         if (season == null || season.isEmpty()) return null;
         Object original = original(meta);
+        String origSeason = null;
         if (original != null) {
             String origId = (String) get(original, "getAssetId");
-            String origSeason = (String) get(original, "getSeasonId");
-            if (origId != null && !origId.isEmpty() && origSeason != null && !origSeason.isEmpty()) {
+            String candidateSeason = (String) get(original, "getSeasonId");
+            if (origId != null && !origId.isEmpty() && candidateSeason != null && !candidateSeason.isEmpty()) {
                 id = origId;
-                record(Collections.singletonMap(ORIGINAL + season, origSeason));
-                season = origSeason;
-            } else {
-                record(Collections.singletonMap(ORIGINAL + season, season));
+                origSeason = candidateSeason;
             }
-        } else {
-            record(Collections.singletonMap(ORIGINAL + season, season));
         }
+        String canonicalSeason = origSeason != null ? origSeason : season;
+        Map<String, String> originals = new HashMap<>();
+        originals.put(ORIGINAL + season, canonicalSeason);
+        originals.put(ORIGINAL + canonicalSeason, canonicalSeason);
+        record(originals);
+        season = canonicalSeason;
         if (OFF.equals(get(CHOICE + season))) return null;
         if (get(MATCH + id) == null && !UNMATCHED_SEASONS.contains(season)) {
             matchSeason(loadSeason(service, season));
@@ -391,7 +399,7 @@ public final class AniListSyncHelper {
             Map<Integer, AniListMatcher.Entry> found = new HashMap<>();
             JSONArray ids = new JSONArray("[" + choice + "]");
             search(found, "$ids:[Int]", "id_in:$ids", new JSONObject().put("ids", ids));
-            if (found.size() != ids.length()) throw new IOException("AniList entry missing: " + choice);
+            if (found.size() != ids.length()) throw new PermanentSyncException("AniList entry missing: " + choice);
             matches = AniListMatcher.matchChosen(season.episodes, found.values());
         }
         Map<String, String> saved = new HashMap<>();
@@ -450,7 +458,8 @@ public final class AniListSyncHelper {
 
     private static JSONArray query(String variables, String filter, String fields, JSONObject values)
             throws Exception {
-        return graphql("query(" + variables + "){Page(perPage:10){media(type:ANIME," + filter + "){"
+        int perPage = values.has("ids") ? 50 : 10;
+        return graphql("query(" + variables + "){Page(perPage:" + perPage + "){media(type:ANIME," + filter + "){"
                 + fields + "}}}", values, false).getJSONObject("Page").getJSONArray("media");
     }
 
@@ -469,20 +478,29 @@ public final class AniListSyncHelper {
                     start.isNull("year") || start.isNull("month") || start.isNull("day") ? null
                             : LocalDate.of(start.getInt("year"), start.getInt("month"), start.getInt("day")));
 
-            try {
-                JSONObject episodes = new JSONObject(request(EPISODES_URL + id, null, null)).optJSONObject("episodes");
-                if (episodes != null) {
-                    for (Iterator<String> keys = episodes.keys(); keys.hasNext(); ) {
-                        String key = keys.next();
-                        if (!key.matches("\\d{1,5}")) continue; // specials: S1, S2...
-                        JSONObject episode = episodes.getJSONObject(key);
-                        JSONObject title = episode.optJSONObject("title");
-                        entry.add(Integer.parseInt(key), date(episode.optString("airdate")),
-                                title == null || title.isNull("en") ? "" : title.getString("en"));
+            if (System.currentTimeMillis() >= aniZipDisabledUntil) {
+                try {
+                    JSONObject episodes = new JSONObject(request(EPISODES_URL + id, null, null, ANIZIP_TIMEOUT_MS))
+                            .optJSONObject("episodes");
+                    aniZipFailures = 0;
+                    if (episodes != null) {
+                        for (Iterator<String> keys = episodes.keys(); keys.hasNext(); ) {
+                            String key = keys.next();
+                            if (!key.matches("\\d{1,5}")) continue; // specials: S1, S2...
+                            JSONObject episode = episodes.getJSONObject(key);
+                            JSONObject title = episode.optJSONObject("title");
+                            entry.add(Integer.parseInt(key), date(episode.optString("airdate")),
+                                    title == null || title.isNull("en") ? "" : title.getString("en"));
+                        }
+                    }
+                } catch (Exception e) {
+                    Log.w(TAG, "ani.zip failed for " + id, e);
+                    if (++aniZipFailures >= ANIZIP_MAX_FAILURES) {
+                        aniZipDisabledUntil = System.currentTimeMillis() + ANIZIP_COOLDOWN_MS;
+                        aniZipFailures = 0;
+                        Log.w(TAG, "ani.zip paused for 5 minutes after consecutive failures");
                     }
                 }
-            } catch (Exception e) {
-                Log.w(TAG, "ani.zip failed for " + id, e);
             }
             JSONObject schedule = media.optJSONObject("airingSchedule");
             JSONArray airings = schedule == null ? null : schedule.optJSONArray("nodes");
@@ -500,9 +518,15 @@ public final class AniListSyncHelper {
 
     // The AniList line on the anime page. These methods are called on the main thread.
 
+    private static String canonical(String seasonId) {
+        if (seasonId == null) return null;
+        String original = get(ORIGINAL + seasonId);
+        return original != null ? original : seasonId;
+    }
+
     /** Whether a check, a sync or the user has already decided about this season. */
     static boolean isDecided(String seasonId) {
-        String season = get(ORIGINAL + seasonId);
+        String season = canonical(seasonId);
         return season != null && (get(SUMMARY + season) != null || OFF.equals(get(CHOICE + season))
                 || UNMATCHED_SEASONS.contains(season));
     }
@@ -510,7 +534,7 @@ public final class AniListSyncHelper {
     /** What is saved about a season, without any request. */
     static String describe(String seasonId) {
         if (!isDecided(seasonId)) return "AniList: tap to check match";
-        String season = get(ORIGINAL + seasonId);
+        String season = canonical(seasonId);
         if (OFF.equals(get(CHOICE + season))) return "AniList: sync off for this season";
         String summary = get(SUMMARY + season);
         if (summary == null) return "AniList: no match, won't sync \u00b7 tap to change";
@@ -526,14 +550,14 @@ public final class AniListSyncHelper {
     }
 
     static boolean isOff(String seasonId) {
-        String season = get(ORIGINAL + seasonId);
+        String season = canonical(seasonId);
         return season != null && OFF.equals(get(CHOICE + season));
     }
 
     /** The entries this season syncs to. */
     static Set<Integer> currentEntries(String seasonId) {
         Set<Integer> entries = new LinkedHashSet<>();
-        String season = get(ORIGINAL + seasonId);
+        String season = canonical(seasonId);
         if (season == null) return entries;
         String choice = get(CHOICE + season);
         String summary = get(SUMMARY + season);
@@ -577,6 +601,16 @@ public final class AniListSyncHelper {
     /** Saves the user's choice: media IDs separated by commas, OFF, or null to decide automatically again. */
     static void choose(String seasonId, String choice, Callback<Void> callback) {
         lookUp(callback, () -> {
+            String target = OFF.equals(choice) ? get(ORIGINAL + seasonId) : null;
+            if (target == null && OFF.equals(choice) && isDecided(seasonId)) {
+                target = canonical(seasonId);
+            }
+            if (target != null) {
+                forgetMatches(target);
+                UNMATCHED.clear();
+                record(Collections.singletonMap(CHOICE + target, OFF));
+                return null;
+            }
             Season season = originalSeason(seasonId);
             // Forget first, so a failed lookup cannot leave the old match in use.
             forgetMatches(season.id);
@@ -616,7 +650,10 @@ public final class AniListSyncHelper {
         String original = get(ORIGINAL + seasonId);
         Season season = loadSeason(service, original == null ? seasonId : original);
         if (original == null) {
-            record(Collections.singletonMap(ORIGINAL + seasonId, season.original));
+            Map<String, String> originals = new HashMap<>();
+            originals.put(ORIGINAL + seasonId, season.original);
+            originals.put(ORIGINAL + season.original, season.original);
+            record(originals);
             if (!season.original.equals(seasonId)) season = loadSeason(service, season.original);
         }
         return season;
@@ -705,24 +742,31 @@ public final class AniListSyncHelper {
         if (wait > 0) throw new RateLimitException(wait);
         String body = new JSONObject().put("query", query).put("variables", variables).toString();
         JSONObject response = new JSONObject(request(API_URL, body, token));
-        JSONObject data = response.optJSONObject("data");
-        if (data == null) {
-            JSONArray errors = response.optJSONArray("errors");
-            String msg = errors != null && errors.length() > 0
-                    ? errors.getJSONObject(0).optString("message", "GraphQL error")
-                    : "missing data";
+        JSONArray errors = response.optJSONArray("errors");
+        if (errors != null && errors.length() > 0) {
+            JSONObject first = errors.getJSONObject(0);
+            String msg = first.optString("message", "GraphQL error");
             if (asUser && msg.contains("Invalid token")) throw new DisconnectedException();
+            if (first.optInt("status") == 404 || "Not Found.".equals(msg)) {
+                throw new PermanentSyncException("AniList not found: " + msg);
+            }
             throw new IOException("AniList error: " + msg);
         }
+        JSONObject data = response.optJSONObject("data");
+        if (data == null) throw new IOException("AniList error: missing data");
         return data;
     }
 
     /** GET, or POST when there is a body. A missing page is an empty object. */
     private static String request(String url, String body, String token) throws IOException {
+        return request(url, body, token, API_TIMEOUT_MS);
+    }
+
+    private static String request(String url, String body, String token, int timeoutMs) throws IOException {
         HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
         try {
-            connection.setConnectTimeout(20_000);
-            connection.setReadTimeout(20_000);
+            connection.setConnectTimeout(timeoutMs);
+            connection.setReadTimeout(timeoutMs);
             // The default value contains the device model.
             connection.setRequestProperty("User-Agent", "Mozilla/5.0");
             connection.setRequestProperty("Accept", "application/json");
@@ -747,6 +791,7 @@ public final class AniListSyncHelper {
             if (token != null && (code == 401 || code == 400 && text.contains("Invalid token"))) {
                 throw new DisconnectedException();
             }
+            if (code == 404 && url.equals(API_URL) && text.trim().startsWith("{")) return text;
             if (code >= 400) throw new IOException("HTTP " + code + " from " + connection.getURL().getHost());
             return text;
         } finally {
@@ -902,6 +947,8 @@ public final class AniListSyncHelper {
             SEARCHES.clear();
             TITLES.clear();
             limitedUntil = 0;
+            aniZipFailures = 0;
+            aniZipDisabledUntil = 0;
         }));
     }
 
