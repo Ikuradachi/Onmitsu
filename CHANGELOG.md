@@ -1,3 +1,14 @@
+## [1.3.0-dev.5](https://github.com/Ikuradachi/Onmitsu/compare/v1.3.0-dev.4...v1.3.0-dev.5) (2026-12-27)
+
+### 🔧 Improvements
+
+* **crunchyroll:** move AniList disk I/O off UI thread and batch pending syncs ([f261f21](https://github.com/Ikuradachi/Onmitsu/commit/f261f21ed152acd0206d98942b97f0e973c11997))
+
+### 🐛 Bug Fixes
+
+* **crunchyroll:** expire unmatched AniList seasons, clear login flag on error, and clean helpers ([4eb2f22](https://github.com/Ikuradachi/Onmitsu/commit/4eb2f220891482b1114d2178841e8dea8e095ad3))
+* **crunchyroll:** harden AniList GraphQL errors, recap guard, dub state, and ani.zip cooldown ([4657445](https://github.com/Ikuradachi/Onmitsu/commit/4657445b8e72b7b44092be862963f0dfdbd195b2))
+
 ## [1.3.0-dev.4](https://github.com/Ikuradachi/Onmitsu/compare/v1.3.0-dev.3...v1.3.0-dev.4) (2026-12-26)
 
 ### 🐛 Bug Fixes
