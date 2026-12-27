@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-27T13:38:59",
-  "description": "## [1.3.0-dev.5](https://github.com/Ikuradachi/Onmitsu/compare/v1.3.0-dev.4...v1.3.0-dev.5) (2026-12-27)\n\n### 🔧 Improvements\n\n* **crunchyroll:** move AniList disk I/O off UI thread and batch pending syncs ([f261f21](https://github.com/Ikuradachi/Onmitsu/commit/f261f21ed152acd0206d98942b97f0e973c11997))\n\n### 🐛 Bug Fixes\n\n* **crunchyroll:** expire unmatched AniList seasons, clear login flag on error, and clean helpers ([4eb2f22](https://github.com/Ikuradachi/Onmitsu/commit/4eb2f220891482b1114d2178841e8dea8e095ad3))\n* **crunchyroll:** harden AniList GraphQL errors, recap guard, dub state, and ani.zip cooldown ([4657445](https://github.com/Ikuradachi/Onmitsu/commit/4657445b8e72b7b44092be862963f0dfdbd195b2))",
-  "download_url": "https://github.com/Ikuradachi/Onmitsu/releases/download/v1.3.0-dev.5/patches-1.3.0-dev.5.mpp",
+  "created_at": "2026-12-27T14:12:34",
+  "description": "## [1.3.0-dev.6](https://github.com/Ikuradachi/Onmitsu/compare/v1.3.0-dev.5...v1.3.0-dev.6) (2026-12-27)\n\n### 🐛 Bug Fixes\n\n* **crunchyroll:** reset corrupt AniList store, cap Retry-After, and reset client on login ([6ed9e46](https://github.com/Ikuradachi/Onmitsu/commit/6ed9e46ad75e28f96b997a9a3da249cfc3d42293))",
+  "download_url": "https://github.com/Ikuradachi/Onmitsu/releases/download/v1.3.0-dev.6/patches-1.3.0-dev.6.mpp",
   "signature_download_url": "",
-  "version": "1.3.0-dev.5"
+  "version": "1.3.0-dev.6"
 }

@@ -1,3 +1,9 @@
+## [1.3.0-dev.6](https://github.com/Ikuradachi/Onmitsu/compare/v1.3.0-dev.5...v1.3.0-dev.6) (2026-12-27)
+
+### 🐛 Bug Fixes
+
+* **crunchyroll:** reset corrupt AniList store, cap Retry-After, and reset client on login ([6ed9e46](https://github.com/Ikuradachi/Onmitsu/commit/6ed9e46ad75e28f96b997a9a3da249cfc3d42293))
+
 ## [1.3.0-dev.5](https://github.com/Ikuradachi/Onmitsu/compare/v1.3.0-dev.4...v1.3.0-dev.5) (2026-12-27)
 
 ### 🔧 Improvements
