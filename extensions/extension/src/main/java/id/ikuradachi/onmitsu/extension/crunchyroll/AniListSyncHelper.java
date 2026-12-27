@@ -42,6 +42,7 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.PriorityBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -102,13 +103,21 @@ public final class AniListSyncHelper {
         thread.setDaemon(true);
         return thread;
     });
+    private static final Executor DISK = Executors.newSingleThreadExecutor(task -> {
+        Thread thread = new Thread(task, TAG + "Disk");
+        thread.setDaemon(true);
+        return thread;
+    });
 
     private static final Set<String> UNMATCHED = ConcurrentHashMap.newKeySet();
     private static final Map<String, Long> UNMATCHED_SEASONS = new ConcurrentHashMap<>();
     private static volatile Object contentService;
 
     private static Properties state;
-    private static boolean stateLoaded;
+    private static volatile boolean stateLoaded;
+    private static volatile String connectedUser;
+    private static long stateVersion;
+    private static long savedVersion;
 
     // Used only on the worker thread.
     private static final Map<String, Object> PANELS = new HashMap<>();
@@ -224,7 +233,20 @@ public final class AniListSyncHelper {
         contentService = service;
     }
 
+    private static final class PendingGroup {
+        int maxNumber;
+        final Map<String, String> done = new LinkedHashMap<>();
+    }
+
+    private static void scheduleRetry(Exception e) {
+        boolean limited = e instanceof RateLimitException;
+        retryAt = System.currentTimeMillis()
+                + (limited ? ((RateLimitException) e).waitMs : retryDelay);
+        if (!limited) retryDelay = Math.min(retryDelay * 2, MAX_RETRY_MS);
+    }
+
     private static void onPositions(Object service, Map<String, Long> seconds) {
+        Map<String, String> newlyPending = new HashMap<>();
         for (Map.Entry<String, Long> position : seconds.entrySet()) {
             String id = position.getKey();
             if (id == null || UNMATCHED.contains(id)
@@ -234,20 +256,31 @@ public final class AniListSyncHelper {
             try {
                 long duration = (Long) get(metadata(service, id), "getDurationMs");
                 if (duration > 0 && position.getValue() * 1000 >= duration * WATCHED) {
-                    record(Collections.singletonMap(PENDING + id, ""));
+                    newlyPending.put(PENDING + id, "");
                 }
             } catch (Exception e) {
                 Log.w(TAG, "no duration for " + id, e);
             }
         }
+        if (!newlyPending.isEmpty()) record(newlyPending);
 
         if (System.currentTimeMillis() < retryAt) return;
+        Map<Integer, PendingGroup> groups = new LinkedHashMap<>();
         for (String id : pending()) {
             try {
-                sync(service, id);
-                remove(PENDING + id);
-                retryAt = 0;
-                retryDelay = MIN_RETRY_MS;
+                String match = findMatch(service, id);
+                if (match == null) {
+                    Log.i(TAG, "no AniList match for " + id);
+                    remove(PENDING + id);
+                    UNMATCHED.add(id);
+                    continue;
+                }
+                String[] parts = match.split(":");
+                int mediaId = Integer.parseInt(parts[0]);
+                int number = Integer.parseInt(parts[1]);
+                PendingGroup group = groups.computeIfAbsent(mediaId, k -> new PendingGroup());
+                group.maxNumber = Math.max(group.maxNumber, number);
+                group.done.put(id, parts[2]);
             } catch (DisconnectedException e) {
                 disconnect();
                 toast("AniList disconnected, connect again");
@@ -257,27 +290,37 @@ public final class AniListSyncHelper {
                 remove(PENDING + id);
                 UNMATCHED.add(id);
             } catch (Exception e) {
-                Log.w(TAG, "sync failed for " + id + ", will retry", e);
-                boolean limited = e instanceof RateLimitException;
-                retryAt = System.currentTimeMillis()
-                        + (limited ? ((RateLimitException) e).waitMs : retryDelay);
-                if (!limited) retryDelay = Math.min(retryDelay * 2, MAX_RETRY_MS);
+                Log.w(TAG, "match failed for " + id + ", will retry", e);
+                scheduleRetry(e);
+                return;
+            }
+        }
+
+        for (Map.Entry<Integer, PendingGroup> item : groups.entrySet()) {
+            int mediaId = item.getKey();
+            PendingGroup group = item.getValue();
+            try {
+                syncMedia(mediaId, group.maxNumber, group.done.size());
+                finishSynced(group.done);
+                retryAt = 0;
+                retryDelay = MIN_RETRY_MS;
+            } catch (DisconnectedException e) {
+                disconnect();
+                toast("AniList disconnected, connect again");
+                return;
+            } catch (PermanentSyncException e) {
+                Log.w(TAG, "dropping unrecoverable sync for media " + mediaId, e);
+                dropPending(group.done.keySet());
+                UNMATCHED.addAll(group.done.keySet());
+            } catch (Exception e) {
+                Log.w(TAG, "sync failed for media " + mediaId + ", will retry", e);
+                scheduleRetry(e);
                 return;
             }
         }
     }
 
-    private static void sync(Object service, String id) throws Exception {
-        String match = findMatch(service, id);
-        if (match == null) {
-            Log.i(TAG, "no AniList match for " + id);
-            UNMATCHED.add(id);
-            return;
-        }
-        String[] parts = match.split(":");
-        int mediaId = Integer.parseInt(parts[0]);
-        int number = Integer.parseInt(parts[1]);
-
+    private static void syncMedia(int mediaId, int number, int episodes) throws Exception {
         JSONObject media = graphql("query($id:Int){Media(id:$id){episodes title{userPreferred} "
                 + "mediaListEntry{status progress}}}", new JSONObject().put("id", mediaId), true)
                 .optJSONObject("Media");
@@ -297,8 +340,8 @@ public final class AniListSyncHelper {
             toast("AniList: " + media.getJSONObject("title").optString("userPreferred")
                     + " \u2192 episode " + progress);
         }
-        Log.i(TAG, "synced " + id + " as " + mediaId + ":" + number + (progress > 0 ? "" : ", already up to date"));
-        record(Collections.singletonMap(DONE + id, parts[2]));
+        Log.i(TAG, "synced " + episodes + " ep(s) as " + mediaId + ":" + number
+                + (progress > 0 ? "" : ", already up to date"));
     }
 
     // Matching.
@@ -699,7 +742,8 @@ public final class AniListSyncHelper {
     // Login.
 
     static String user() {
-        return get(TOKEN) == null ? null : get(USER);
+        if (!stateLoaded) state();
+        return connectedUser;
     }
 
     static void startLogin(Context context) {
@@ -824,6 +868,11 @@ public final class AniListSyncHelper {
         return new File(app().getNoBackupFilesDir(), "onmitsu_anilist.properties");
     }
 
+    private static void syncUserCache() {
+        connectedUser = state == null || state.getProperty(TOKEN) == null
+                ? null : state.getProperty(USER);
+    }
+
     private static synchronized Properties state() {
         if (state == null) {
             Properties loaded = new Properties();
@@ -836,6 +885,7 @@ public final class AniListSyncHelper {
                 }
                 state = loaded;
                 stateLoaded = true;
+                syncUserCache();
             } catch (Exception e) {
                 Log.w(TAG, "could not read saved data", e);
                 return loaded;
@@ -844,16 +894,41 @@ public final class AniListSyncHelper {
         return state;
     }
 
-    private static void save() {
+    private static void markDirty() {
         if (!stateLoaded) return;
+        stateVersion++;
+        DISK.execute(AniListSyncHelper::flushToDisk);
+    }
+
+    private static void flushToDisk() {
+        Properties snapshot;
+        long version;
+        synchronized (AniListSyncHelper.class) {
+            if (!stateLoaded || stateVersion == savedVersion) return;
+            version = stateVersion;
+            snapshot = new Properties();
+            snapshot.putAll(state);
+        }
         File next = null;
         try {
             File file = file();
+            if (snapshot.isEmpty()) {
+                new File(file.getPath() + ".tmp").delete();
+                if (!file.exists() || file.delete()) {
+                    synchronized (AniListSyncHelper.class) {
+                        if (version > savedVersion) savedVersion = version;
+                    }
+                    return;
+                }
+            }
             next = new File(file.getPath() + ".tmp");
             try (OutputStream out = new FileOutputStream(next)) {
-                state().store(out, null);
+                snapshot.store(out, null);
             }
             if (!next.renameTo(file)) throw new IOException("rename failed");
+            synchronized (AniListSyncHelper.class) {
+                if (version > savedVersion) savedVersion = version;
+            }
         } catch (Exception e) {
             if (next != null) next.delete();
             Log.w(TAG, "could not save data", e);
@@ -865,15 +940,44 @@ public final class AniListSyncHelper {
     }
 
     private static synchronized void put(String key, String value) {
-        state().setProperty(key, value);
-        save();
+        Properties props = state();
+        if (value.equals(props.getProperty(key))) return;
+        props.setProperty(key, value);
+        syncUserCache();
+        markDirty();
     }
 
     /** Saves sync data, unless the user disconnected while it was being worked out. */
     private static synchronized void record(Map<String, String> values) {
         if (get(TOKEN) == null) return;
-        state().putAll(values);
-        save();
+        Properties props = state();
+        boolean changed = false;
+        for (Map.Entry<String, String> entry : values.entrySet()) {
+            if (!entry.getValue().equals(props.getProperty(entry.getKey()))) {
+                props.setProperty(entry.getKey(), entry.getValue());
+                changed = true;
+            }
+        }
+        if (changed) markDirty();
+    }
+
+    private static synchronized void finishSynced(Map<String, String> done) {
+        if (get(TOKEN) == null) return;
+        Properties props = state();
+        for (Map.Entry<String, String> entry : done.entrySet()) {
+            props.remove(PENDING + entry.getKey());
+            props.setProperty(DONE + entry.getKey(), entry.getValue());
+        }
+        markDirty();
+    }
+
+    private static synchronized void dropPending(Collection<String> ids) {
+        Properties props = state();
+        boolean changed = false;
+        for (String id : ids) {
+            if (props.remove(PENDING + id) != null) changed = true;
+        }
+        if (changed) markDirty();
     }
 
     /** Replaces a season's saved matches atomically without wiping DONE markers. */
@@ -888,7 +992,7 @@ public final class AniListSyncHelper {
         } else {
             state().putAll(saved);
         }
-        save();
+        markDirty();
     }
 
     /** Drops the saved matches of a season, so its episodes can sync to another entry. */
@@ -902,11 +1006,14 @@ public final class AniListSyncHelper {
             return key.startsWith(MATCH) && value.endsWith(":" + season)
                     || key.startsWith(DONE) && value.equals(season);
         });
-        save();
+        markDirty();
     }
 
     private static synchronized void remove(String key) {
-        if (state().remove(key) != null) save();
+        if (state().remove(key) != null) {
+            syncUserCache();
+            markDirty();
+        }
     }
 
     private static synchronized Collection<String> pending() {
@@ -925,9 +1032,10 @@ public final class AniListSyncHelper {
         }
         state().setProperty(TOKEN, token);
         state().setProperty(USER, user);
+        syncUserCache();
         retryAt = 0;
         retryDelay = MIN_RETRY_MS;
-        save();
+        markDirty();
     }
 
     /** Signs out but keeps unsent episodes, for when the token expired. */
@@ -944,14 +1052,8 @@ public final class AniListSyncHelper {
         retryDelay = MIN_RETRY_MS;
         state = new Properties();
         stateLoaded = true;
-        try {
-            // Unlike saving an empty file, deleting works when the storage is full.
-            File file = file();
-            new File(file.getPath() + ".tmp").delete();
-            if (file.exists() && !file.delete()) save();
-        } catch (Exception e) {
-            Log.w(TAG, "could not delete saved data", e);
-        }
+        syncUserCache();
+        markDirty();
         WORKER.execute(new Job(true, () -> {
             PANELS.clear();
             SEARCHES.clear();
