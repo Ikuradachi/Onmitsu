@@ -36,6 +36,7 @@ final class AniListClient {
     static final int ANIZIP_TIMEOUT_MS = 5_000;
     static final int ANIZIP_MAX_FAILURES = 2;
     static final long ANIZIP_COOLDOWN_MS = TimeUnit.MINUTES.toMillis(5);
+    static final long MAX_RETRY_AFTER_MS = TimeUnit.HOURS.toMillis(1);
 
     private static final String ENTRY_FIELDS = "id episodes format title{userPreferred} "
             + "startDate{year month day}";
@@ -306,7 +307,7 @@ final class AniListClient {
             if (code == 404 && body == null) return "{}";
             if (code == 429) {
                 long seconds = connection.getHeaderFieldInt("Retry-After", 60);
-                long waitMs = TimeUnit.SECONDS.toMillis(Math.max(seconds, 1));
+                long waitMs = Math.min(TimeUnit.SECONDS.toMillis(Math.max(seconds, 1)), MAX_RETRY_AFTER_MS);
                 if (url.equals(apiUrl)) limitedUntil = clock.getAsLong() + waitMs;
                 throw new RateLimitException(waitMs);
             }

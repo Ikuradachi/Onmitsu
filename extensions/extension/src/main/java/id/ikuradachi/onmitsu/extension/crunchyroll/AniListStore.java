@@ -81,6 +81,14 @@ final class AniListStore {
                 if (file.exists()) {
                     try (InputStream in = new FileInputStream(file)) {
                         loaded.load(in);
+                    } catch (IllegalArgumentException e) {
+                        warn.accept("saved data was corrupt, resetting", e);
+                        loaded.clear();
+                        state = loaded;
+                        stateLoaded = true;
+                        syncUserCache();
+                        markDirty();
+                        return state;
                     }
                 }
                 state = loaded;

@@ -4,9 +4,10 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
-import java.io.BufferedReader;
+import java.io.BufferedInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStreamReader;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.ServerSocket;
@@ -14,6 +15,7 @@ import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -21,6 +23,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import org.json.JSONObject;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -77,27 +80,26 @@ public class AniListClientTest {
     private void serveLoop() {
         while (!server.isClosed()) {
             try (Socket socket = server.accept()) {
-                BufferedReader reader = new BufferedReader(
-                        new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
-                String requestLine = reader.readLine();
+                InputStream in = new BufferedInputStream(socket.getInputStream());
+                String requestLine = readLine(in);
                 if (requestLine == null) continue;
                 String[] parts = requestLine.split(" ");
                 String path = parts.length > 1 ? parts[1] : "/";
                 int contentLength = 0;
-                for (String line; (line = reader.readLine()) != null && !line.isEmpty(); ) {
+                for (String line; (line = readLine(in)) != null && !line.isEmpty(); ) {
                     String lower = line.toLowerCase(Locale.ROOT);
                     if (lower.startsWith("content-length:")) {
                         contentLength = Integer.parseInt(line.substring("content-length:".length()).trim());
                     }
                 }
-                char[] buf = new char[contentLength];
+                byte[] buf = new byte[contentLength];
                 int read = 0;
                 while (read < contentLength) {
-                    int n = reader.read(buf, read, contentLength - read);
+                    int n = in.read(buf, read, contentLength - read);
                     if (n < 0) break;
                     read += n;
                 }
-                String body = new String(buf, 0, read);
+                String body = new String(buf, 0, read, StandardCharsets.UTF_8);
                 Handler handler = path.startsWith("/graphql") ? apiHandler.get() : aniZipHandler.get();
                 Response response = handler.handle(path, body);
                 byte[] payload = response.body.getBytes(StandardCharsets.UTF_8);
@@ -119,6 +121,17 @@ public class AniListClientTest {
                 }
             }
         }
+    }
+
+    private static String readLine(InputStream in) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        int b;
+        while ((b = in.read()) != -1) {
+            if (b == '\n') break;
+            if (b != '\r') out.write(b);
+        }
+        if (b == -1 && out.size() == 0) return null;
+        return new String(out.toByteArray(), StandardCharsets.UTF_8);
     }
 
     private AniListClient newClient(String token) {
@@ -285,6 +298,98 @@ public class AniListClientTest {
             fail("expected PermanentSyncException for missing chosen id");
         } catch (AniListClient.PermanentSyncException expected) {
             // ok
+        }
+    }
+
+    @Test
+    public void retryAfterIsCappedAtMaxAndResetClearsRateLimit() throws Exception {
+        AtomicInteger hits = new AtomicInteger();
+        apiHandler.set((path, body) -> {
+            if (hits.incrementAndGet() == 1) {
+                return new Response(429, "{}", "86400");
+            }
+            return new Response(200, "{\"data\":{\"Viewer\":{\"name\":\"ikura\"}}}");
+        });
+        AniListClient client = newClient("tok");
+        try {
+            client.syncMedia(100, 1);
+            fail("expected RateLimitException");
+        } catch (AniListClient.RateLimitException e) {
+            assertEquals(AniListClient.MAX_RETRY_AFTER_MS, e.waitMs);
+        }
+        try {
+            client.graphql("{Viewer{name}}", new JSONObject(), true);
+            fail("expected pre-flight RateLimitException");
+        } catch (AniListClient.RateLimitException e) {
+            assertEquals(1, hits.get());
+        }
+        client.reset();
+        assertEquals("ikura", client.graphql("{Viewer{name}}", new JSONObject(), true)
+                .getJSONObject("Viewer").getString("name"));
+        assertEquals(2, hits.get());
+    }
+
+    @Test
+    public void multibyteUtf8QueryBodyAndAddOptionsCache() throws Exception {
+        AtomicInteger hits = new AtomicInteger();
+        AtomicReference<String> requestBody = new AtomicReference<>();
+        apiHandler.set((path, body) -> {
+            hits.incrementAndGet();
+            requestBody.set(body);
+            return new Response(200, "{\"data\":{\"Page\":{\"media\":[{\"id\":16498,"
+                    + "\"episodes\":25,\"format\":\"TV\",\"title\":{\"userPreferred\":\"進撃の巨人\"},"
+                    + "\"startDate\":{\"year\":2013,\"month\":4,\"day\":7}}]}}}");
+        });
+        AniListClient client = newClient("tok");
+        Map<Integer, AniListSyncHelper.Option> options = new HashMap<>();
+        client.addOptions(options, "進撃の巨人");
+        assertEquals("進撃の巨人", new JSONObject(requestBody.get()).getJSONObject("variables").getString("q"));
+        assertEquals(1, options.size());
+        assertEquals(16498, options.get(16498).id);
+        assertEquals("進撃の巨人\nTV · 25 ep · 2013", options.get(16498).text);
+
+        Map<Integer, AniListSyncHelper.Option> cached = new HashMap<>();
+        client.addOptions(cached, "進撃の巨人");
+        assertEquals(1, hits.get());
+        assertEquals(options.get(16498).text, cached.get(16498).text);
+    }
+
+    @Test
+    public void fetchViewerAndGraphQlEdgeErrors() throws Exception {
+        AniListClient client = newClient("tok");
+        apiHandler.set((path, body) -> new Response(200, "{\"data\":{\"Viewer\":{\"name\":\"ikura\"}}}"));
+        assertEquals("ikura", client.fetchViewer("tok"));
+
+        apiHandler.set((path, body) -> new Response(200, "{\"errors\":[{\"message\":\"Invalid token\"}]}"));
+        try {
+            client.graphql("{Viewer{name}}", new JSONObject(), true);
+            fail("expected DisconnectedException for HTTP 200 Invalid token");
+        } catch (AniListClient.DisconnectedException expected) {
+            // ok
+        }
+
+        apiHandler.set((path, body) -> new Response(200, "{}"));
+        try {
+            client.graphql("{Viewer{name}}", new JSONObject(), false);
+            fail("expected IOException for missing data");
+        } catch (IOException e) {
+            assertTrue(e.getMessage().contains("missing data"));
+        }
+
+        apiHandler.set((path, body) -> new Response(500, "error"));
+        try {
+            client.graphql("{Viewer{name}}", new JSONObject(), false);
+            fail("expected IOException for HTTP 500");
+        } catch (IOException e) {
+            assertTrue(e.getMessage().contains("HTTP 500"));
+        }
+
+        apiHandler.set((path, body) -> new Response(429, "{}"));
+        try {
+            client.graphql("{Viewer{name}}", new JSONObject(), false);
+            fail("expected RateLimitException for 429 without Retry-After");
+        } catch (AniListClient.RateLimitException e) {
+            assertEquals(TimeUnit.SECONDS.toMillis(60), e.waitMs);
         }
     }
 }

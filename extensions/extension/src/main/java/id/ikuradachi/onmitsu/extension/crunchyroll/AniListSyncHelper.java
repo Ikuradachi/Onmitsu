@@ -506,6 +506,7 @@ public final class AniListSyncHelper {
             try {
                 String user = CLIENT.fetchViewer(token);
                 STORE.connect(token, user);
+                CLIENT.reset();
                 retryAt = 0;
                 retryDelay = MIN_RETRY_MS;
                 toast("AniList connected as " + user);

@@ -14,6 +14,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -192,5 +193,92 @@ public class AniListStoreTest {
         assertFalse(AniListStore.isLoginWindowValid(Long.toString(now + 1), now));
         assertFalse(AniListStore.isLoginWindowValid("not-a-number", now));
         assertFalse(AniListStore.isLoginWindowValid(null, now));
+    }
+
+    @Test
+    public void corruptFileResetsAndAllowsReconnect() throws Exception {
+        File file = tmp.newFile("onmitsu_anilist.properties");
+        try (FileOutputStream out = new FileOutputStream(file)) {
+            out.write("token=\\uZZZZ\nuser=alice\n".getBytes(StandardCharsets.UTF_8));
+        }
+
+        AniListStore store = newStore(file, new AtomicInteger(), new AtomicLong(1_000L));
+        assertNull(store.user());
+
+        store.put(AniListStore.LOGIN_STARTED, "500");
+        store.connect("tok", "alice");
+        assertEquals("alice", store.user());
+        assertEquals("tok", store.get(AniListStore.TOKEN));
+
+        AniListStore reloaded = newStore(file, new AtomicInteger(), new AtomicLong(2_000L));
+        assertEquals("alice", reloaded.user());
+        assertEquals("tok", reloaded.get(AniListStore.TOKEN));
+    }
+
+    @Test
+    public void forgetMatchesAndDisconnectPreserveExpectedState() throws Exception {
+        File file = new File(tmp.getRoot(), "state.properties");
+        AniListStore store = newStore(file, new AtomicInteger(), new AtomicLong(1_000L));
+        store.connect("tok", "alice");
+
+        Map<String, String> data = new HashMap<>();
+        data.put(AniListStore.SUMMARY + "s1", "100:12:12");
+        data.put(AniListStore.MATCH + "ep1", "100:1:s1");
+        data.put(AniListStore.DONE + "ep1", "s1");
+        data.put(AniListStore.PENDING + "ep_pending", "");
+        data.put(AniListStore.SUMMARY + "s2", "200:12:12");
+        data.put(AniListStore.MATCH + "ep2", "200:1:s2");
+        data.put(AniListStore.DONE + "ep2", "s2");
+        store.record(data);
+
+        store.forgetMatches("s1");
+        assertNull(store.get(AniListStore.SUMMARY + "s1"));
+        assertNull(store.get(AniListStore.MATCH + "ep1"));
+        assertNull(store.get(AniListStore.DONE + "ep1"));
+        assertEquals("200:12:12", store.get(AniListStore.SUMMARY + "s2"));
+        assertEquals("200:1:s2", store.get(AniListStore.MATCH + "ep2"));
+        assertEquals("s2", store.get(AniListStore.DONE + "ep2"));
+
+        store.disconnect();
+        assertNull(store.get(AniListStore.TOKEN));
+        assertNull(store.user());
+        assertEquals("", store.get(AniListStore.PENDING + "ep_pending"));
+        assertEquals("s2", store.get(AniListStore.DONE + "ep2"));
+
+        // Mutations must be no-ops when disconnected.
+        store.record(Collections.singletonMap(AniListStore.TITLE + "999", "Ignored"));
+        assertNull(store.get(AniListStore.TITLE + "999"));
+        store.finishSynced(Collections.singletonMap("ep_pending", "s2"));
+        assertEquals("", store.get(AniListStore.PENDING + "ep_pending"));
+        assertNull(store.get(AniListStore.DONE + "ep_pending"));
+        store.replaceSeasonMatches("s2", Collections.singletonMap(AniListStore.SUMMARY + "s2", "300:1:1"));
+        assertEquals("200:12:12", store.get(AniListStore.SUMMARY + "s2"));
+        store.forgetMatches("s2");
+        assertEquals("200:12:12", store.get(AniListStore.SUMMARY + "s2"));
+        assertEquals("200:1:s2", store.get(AniListStore.MATCH + "ep2"));
+        assertEquals("s2", store.get(AniListStore.DONE + "ep2"));
+
+        store.markUnmatched("u1");
+        assertTrue(store.isUnmatched("u1"));
+        assertFalse(store.isUnmatched("u2"));
+        store.markUnmatchedAll(Arrays.asList("u2", "u3"));
+        assertTrue(store.isUnmatched("u2"));
+        assertTrue(store.isUnmatched("u3"));
+    }
+
+    @Test
+    public void describeAndCurrentEntriesHandleMultiIdSummary() throws Exception {
+        File file = new File(tmp.getRoot(), "state.properties");
+        AniListStore store = newStore(file, new AtomicInteger(), new AtomicLong(1_000L));
+        store.connect("tok", "alice");
+
+        Map<String, String> setup = new HashMap<>();
+        setup.put(AniListStore.TITLE + "100", "Part 1");
+        setup.put(AniListStore.TITLE + "200", "Part 2");
+        setup.put(AniListStore.SUMMARY + "s1", "100,200:12:12");
+        store.record(setup);
+
+        assertEquals("AniList: Part 1 + Part 2 \u00b7 12 of 12 episodes", store.describe("s1"));
+        assertEquals(new LinkedHashSet<>(Arrays.asList(100, 200)), store.currentEntries("s1"));
     }
 }
