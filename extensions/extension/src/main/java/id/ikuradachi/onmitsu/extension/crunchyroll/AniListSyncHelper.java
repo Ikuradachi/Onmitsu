@@ -187,10 +187,19 @@ public final class AniListSyncHelper {
                 continue;
             }
             try {
-                long duration = (Long) get(metadata(service, id), "getDurationMs");
-                if (duration > 0 && position.getValue() * 1000 >= duration * WATCHED) {
+                Object meta = metadata(service, id);
+                if (meta == null) {
+                    STORE.markUnmatched(id);
+                    continue;
+                }
+                Long duration = (Long) get(meta, "getDurationMs");
+                Long pos = position.getValue();
+                if (pos != null && duration != null && duration > 0 && pos * 1000 >= duration * WATCHED) {
                     newlyPending.put(AniListStore.PENDING + id, "");
                 }
+            } catch (AniListClient.PermanentSyncException e) {
+                Log.w(TAG, "no duration for " + id, e);
+                STORE.markUnmatched(id);
             } catch (Exception e) {
                 Log.w(TAG, "no duration for " + id, e);
             }
@@ -205,6 +214,7 @@ public final class AniListSyncHelper {
     /** Returns "mediaId:episode:season", or null if the episode has no clear match. */
     private static String findMatch(Object service, String id) throws Exception {
         Object meta = metadata(service, id);
+        if (meta == null) return null;
         String season = (String) get(meta, "getSeasonId");
         if (season == null || season.isEmpty()) return null;
         Object original = original(meta);
@@ -257,6 +267,7 @@ public final class AniListSyncHelper {
             Object panel = panels.get(id);
             if (panel == null) continue;
             Object meta = get(panel, "getEpisodeMetadata");
+            if (meta == null) continue;
             if (season.ids.isEmpty()) {
                 season.series = (String) get(meta, "getParentTitle");
                 season.title = (String) get(meta, "getSeasonTitle");

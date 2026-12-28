@@ -35,7 +35,7 @@ public final class AniListSeasonLine extends TextView {
     private String seasonId;
     private String seasonTitle;
     private boolean busy;
-    private boolean lastCheckFailed;
+    private String lastError;
     private int requestToken;
 
     /** Called when an anime page shows a season; must never throw. */
@@ -57,7 +57,7 @@ public final class AniListSeasonLine extends TextView {
             if (changed) {
                 line.requestToken++;
                 line.busy = false;
-                line.lastCheckFailed = false;
+                line.lastError = null;
             }
             if (!line.busy) line.refresh();
         } catch (Throwable t) {
@@ -92,7 +92,7 @@ public final class AniListSeasonLine extends TextView {
     }
 
     private void refresh() {
-        lastCheckFailed = false;
+        lastError = null;
         setText(AniListSyncHelper.describe(seasonId));
         updateVisibility();
     }
@@ -105,7 +105,7 @@ public final class AniListSeasonLine extends TextView {
 
     private void onTap() {
         if (busy) return;
-        if (lastCheckFailed) {
+        if (lastError != null) {
             showLookupFailedDialog();
         } else {
             runLookup();
@@ -125,9 +125,12 @@ public final class AniListSeasonLine extends TextView {
 
     private void showLookupFailedDialog() {
         boolean off = AniListSyncHelper.isOff(seasonId);
+        String message = lastError != null && lastError.startsWith("AniList: busy")
+                ? lastError + "."
+                : "Could not check this season.";
         show(new AlertDialog.Builder(page, THEME)
                 .setTitle("AniList match for \"" + seasonTitle + "\"")
-                .setMessage("Could not load this season's episodes.")
+                .setMessage(message)
                 .setPositiveButton("Retry", (dialog, which) -> runLookup())
                 .setNegativeButton(off ? "Reset to automatic" : "Don't sync this season",
                         (dialog, which) -> choose(off ? null : AniListSyncHelper.OFF)));
@@ -136,7 +139,7 @@ public final class AniListSeasonLine extends TextView {
     private void start(String text) {
         requestToken++;
         busy = true;
-        lastCheckFailed = false;
+        lastError = null;
         setText(text);
     }
 
@@ -148,7 +151,7 @@ public final class AniListSeasonLine extends TextView {
             busy = false;
             refresh();
             if (error != null) {
-                lastCheckFailed = true;
+                lastError = error;
                 setText(error);
             } else if (next != null) {
                 next.accept(result);
