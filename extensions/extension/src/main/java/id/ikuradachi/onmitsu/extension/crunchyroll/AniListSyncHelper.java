@@ -365,7 +365,8 @@ public final class AniListSyncHelper {
                     } catch (Exception e) {
                         if (seasonId == null) throw e;
                         Log.w(TAG, "could not resolve original season for " + seasonId + ", disabling directly", e);
-                        target = seasonId;
+                        // The failed lookup may still have found the original season.
+                        target = STORE.canonical(seasonId);
                     }
                 }
                 STORE.forgetMatches(target);
@@ -385,6 +386,7 @@ public final class AniListSyncHelper {
                 STORE.record(Collections.singletonMap(AniListStore.CHOICE + season.id, choice));
             }
             matchSeason(season);
+            QUEUE.clearItemBackoffs();
             return null;
         });
     }
