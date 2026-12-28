@@ -218,10 +218,7 @@ public final class AniListSyncHelper {
             }
         }
         String canonicalSeason = origSeason != null ? origSeason : season;
-        Map<String, String> originals = new HashMap<>();
-        originals.put(AniListStore.ORIGINAL + season, canonicalSeason);
-        originals.put(AniListStore.ORIGINAL + canonicalSeason, canonicalSeason);
-        STORE.record(originals);
+        STORE.recordOriginal(season, canonicalSeason);
         season = canonicalSeason;
         if (OFF.equals(STORE.get(AniListStore.CHOICE + season))) return null;
         if (STORE.get(AniListStore.MATCH + id) == null && !STORE.isUnmatchedSeason(season)) {
@@ -374,6 +371,7 @@ public final class AniListSyncHelper {
                 STORE.forgetMatches(target);
                 STORE.clearUnmatched();
                 STORE.record(Collections.singletonMap(AniListStore.CHOICE + target, OFF));
+                QUEUE.clearItemBackoffs();
                 return null;
             }
             Season season = originalSeason(seasonId);
@@ -415,10 +413,7 @@ public final class AniListSyncHelper {
         String original = STORE.get(AniListStore.ORIGINAL + seasonId);
         Season season = loadSeason(service, original == null ? seasonId : original);
         if (original == null) {
-            Map<String, String> originals = new HashMap<>();
-            originals.put(AniListStore.ORIGINAL + seasonId, season.original);
-            originals.put(AniListStore.ORIGINAL + season.original, season.original);
-            STORE.record(originals);
+            STORE.recordOriginal(seasonId, season.original);
             if (!season.original.equals(seasonId)) season = loadSeason(service, season.original);
         }
         return season;

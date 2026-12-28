@@ -174,6 +174,30 @@ final class AniListStore {
         if (changed) markDirty();
     }
 
+    /** Records a season's canonical original season and migrates any offline OFF choice from a dub season. */
+    synchronized void recordOriginal(String seasonId, String canonicalSeason) {
+        if (get(TOKEN) == null) return;
+        Properties props = state();
+        boolean changed = false;
+        String origKey = ORIGINAL + seasonId;
+        if (!canonicalSeason.equals(props.getProperty(origKey))) {
+            props.setProperty(origKey, canonicalSeason);
+            changed = true;
+        }
+        String canonKey = ORIGINAL + canonicalSeason;
+        if (!canonicalSeason.equals(props.getProperty(canonKey))) {
+            props.setProperty(canonKey, canonicalSeason);
+            changed = true;
+        }
+        if (!canonicalSeason.equals(seasonId) && OFF.equals(props.getProperty(CHOICE + seasonId))) {
+            props.remove(CHOICE + seasonId);
+            props.setProperty(CHOICE + canonicalSeason, OFF);
+            forgetMatches(canonicalSeason);
+            return;
+        }
+        if (changed) markDirty();
+    }
+
     synchronized void finishSynced(Map<String, String> done) {
         if (get(TOKEN) == null) return;
         Properties props = state();

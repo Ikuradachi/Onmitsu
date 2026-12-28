@@ -281,4 +281,30 @@ public class AniListStoreTest {
         assertEquals("AniList: Part 1 + Part 2 \u00b7 12 of 12 episodes", store.describe("s1"));
         assertEquals(new LinkedHashSet<>(Arrays.asList(100, 200)), store.currentEntries("s1"));
     }
+
+    @Test
+    public void recordOriginalMigratesOfflineOffFromDubToCanonical() throws Exception {
+        File file = new File(tmp.getRoot(), "state.properties");
+        AtomicInteger writes = new AtomicInteger();
+        AniListStore store = newStore(file, writes, new AtomicLong(1_000L));
+        store.connect("tok", "alice");
+
+        Map<String, String> setup = new HashMap<>();
+        setup.put(AniListStore.CHOICE + "dubS1", AniListStore.OFF);
+        setup.put(AniListStore.SUMMARY + "subS1", "100:12:12");
+        setup.put(AniListStore.MATCH + "subEp1", "100:1:subS1");
+        store.record(setup);
+
+        store.recordOriginal("dubS1", "subS1");
+        assertTrue(store.isOff("dubS1"));
+        assertTrue(store.isOff("subS1"));
+        assertEquals(AniListStore.OFF, store.get(AniListStore.CHOICE + "subS1"));
+        assertNull(store.get(AniListStore.CHOICE + "dubS1"));
+        assertNull(store.get(AniListStore.SUMMARY + "subS1"));
+        assertNull(store.get(AniListStore.MATCH + "subEp1"));
+
+        int afterFirst = writes.get();
+        store.recordOriginal("dubS1", "subS1");
+        assertEquals(afterFirst, writes.get());
+    }
 }
