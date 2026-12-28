@@ -1,3 +1,9 @@
+## [1.3.0-dev.9](https://github.com/Ikuradachi/Onmitsu/compare/v1.3.0-dev.8...v1.3.0-dev.9) (2026-12-28)
+
+### ✨ New Features
+
+* **crunchyroll:** show download progress in episode notifications ([80e672e](https://github.com/Ikuradachi/Onmitsu/commit/80e672eb736c9a1149d54367dc4b41d310d3be84))
+
 ## [1.3.0-dev.8](https://github.com/Ikuradachi/Onmitsu/compare/v1.3.0-dev.7...v1.3.0-dev.8) (2026-12-28)
 
 ### 🐛 Bug Fixes
