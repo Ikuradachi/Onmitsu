@@ -1,3 +1,12 @@
+## [1.3.0-dev.8](https://github.com/Ikuradachi/Onmitsu/compare/v1.3.0-dev.7...v1.3.0-dev.8) (2026-12-28)
+
+### 🐛 Bug Fixes
+
+* **crunchyroll:** isolate failing AniList seasons and allow offline opt-out ([b7969cb](https://github.com/Ikuradachi/Onmitsu/commit/b7969cb1ce09dc092b81b7b190f29bbd16a3dfd4))
+* **crunchyroll:** migrate dub offline opt-out and isolate per-item sync backoff ([8fca8df](https://github.com/Ikuradachi/Onmitsu/commit/8fca8dfc36bbf5e13d2981ec7d5f1352c5e78f3b))
+* **crunchyroll:** stop retrying missing AniList panels and clarify lookup error text ([0bd4b4d](https://github.com/Ikuradachi/Onmitsu/commit/0bd4b4d548c2531d9599dd0111324ebc7fe24f1b))
+* **crunchyroll:** use canonical season on partial opt-out failure and clear backoff after choose ([f6fe3ef](https://github.com/Ikuradachi/Onmitsu/commit/f6fe3efa9665775f372fde484f474df5ff6cbd79))
+
 ## [1.3.0-dev.7](https://github.com/Ikuradachi/Onmitsu/compare/v1.3.0-dev.6...v1.3.0-dev.7) (2026-12-27)
 
 ### 🐛 Bug Fixes
