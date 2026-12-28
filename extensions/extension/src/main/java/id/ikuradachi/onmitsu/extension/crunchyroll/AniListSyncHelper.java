@@ -46,8 +46,6 @@ public final class AniListSyncHelper {
             "https://anilist.co/api/v2/oauth/authorize?client_id=" + CLIENT_ID + "&response_type=token";
 
     private static final double WATCHED = 0.8;
-    private static final long MIN_RETRY_MS = TimeUnit.MINUTES.toMillis(1);
-    private static final long MAX_RETRY_MS = TimeUnit.HOURS.toMillis(1);
     static final String OFF = AniListStore.OFF;
 
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
@@ -70,13 +68,25 @@ public final class AniListSyncHelper {
             () -> STORE.get(AniListStore.TOKEN),
             AniListClient.API_TIMEOUT_MS, AniListClient.ANIZIP_TIMEOUT_MS,
             System::currentTimeMillis, (m, t) -> Log.w(TAG, m, t));
+    private static final AniListSyncQueue QUEUE = new AniListSyncQueue(
+            STORE,
+            CLIENT::syncMedia,
+            () -> {
+                disconnect();
+                toast("AniList disconnected, connect again");
+            },
+            synced -> {
+                if (synced.progress > 0) {
+                    toast("AniList: " + synced.title + " \u2192 episode " + synced.progress);
+                }
+            },
+            System::currentTimeMillis,
+            (m, t) -> Log.w(TAG, m, t));
 
     private static volatile Object contentService;
 
     // Used only on the worker thread.
     private static final Map<String, Object> PANELS = new HashMap<>();
-    private static volatile long retryAt;
-    private static volatile long retryDelay = MIN_RETRY_MS;
 
     private AniListSyncHelper() {}
 
@@ -118,11 +128,6 @@ public final class AniListSyncHelper {
     /** Receives a result on the main thread, or the reason there is none. */
     interface Callback<T> {
         void done(T result, String error);
-    }
-
-    private static final class PendingGroup {
-        int maxNumber;
-        final Map<String, String> done = new LinkedHashMap<>();
     }
 
     private static final class Season {
@@ -172,13 +177,6 @@ public final class AniListSyncHelper {
         contentService = service;
     }
 
-    private static void scheduleRetry(Exception e) {
-        boolean limited = e instanceof AniListClient.RateLimitException;
-        retryAt = System.currentTimeMillis()
-                + (limited ? ((AniListClient.RateLimitException) e).waitMs : retryDelay);
-        if (!limited) retryDelay = Math.min(retryDelay * 2, MAX_RETRY_MS);
-    }
-
     private static void onPositions(Object service, Map<String, Long> seconds) {
         Map<String, String> newlyPending = new HashMap<>();
         for (Map.Entry<String, Long> position : seconds.entrySet()) {
@@ -199,65 +197,7 @@ public final class AniListSyncHelper {
         }
         if (!newlyPending.isEmpty()) STORE.record(newlyPending);
 
-        if (System.currentTimeMillis() < retryAt) return;
-        Map<Integer, PendingGroup> groups = new LinkedHashMap<>();
-        for (String id : STORE.pending()) {
-            try {
-                String match = findMatch(service, id);
-                if (match == null) {
-                    Log.i(TAG, "no AniList match for " + id);
-                    STORE.remove(AniListStore.PENDING + id);
-                    STORE.markUnmatched(id);
-                    continue;
-                }
-                String[] parts = match.split(":");
-                int mediaId = Integer.parseInt(parts[0]);
-                int number = Integer.parseInt(parts[1]);
-                PendingGroup group = groups.computeIfAbsent(mediaId, k -> new PendingGroup());
-                group.maxNumber = Math.max(group.maxNumber, number);
-                group.done.put(id, parts[2]);
-            } catch (AniListClient.DisconnectedException e) {
-                disconnect();
-                toast("AniList disconnected, connect again");
-                return;
-            } catch (AniListClient.PermanentSyncException e) {
-                Log.w(TAG, "dropping unrecoverable sync for " + id, e);
-                STORE.remove(AniListStore.PENDING + id);
-                STORE.markUnmatched(id);
-            } catch (Exception e) {
-                Log.w(TAG, "match failed for " + id + ", will retry", e);
-                scheduleRetry(e);
-                return;
-            }
-        }
-
-        for (Map.Entry<Integer, PendingGroup> item : groups.entrySet()) {
-            int mediaId = item.getKey();
-            PendingGroup group = item.getValue();
-            try {
-                AniListClient.SyncResult synced = CLIENT.syncMedia(mediaId, group.maxNumber);
-                if (synced.progress > 0) {
-                    toast("AniList: " + synced.title + " \u2192 episode " + synced.progress);
-                }
-                Log.i(TAG, "synced " + group.done.size() + " ep(s) as " + mediaId + ":"
-                        + group.maxNumber + (synced.progress > 0 ? "" : ", already up to date"));
-                STORE.finishSynced(group.done);
-                retryAt = 0;
-                retryDelay = MIN_RETRY_MS;
-            } catch (AniListClient.DisconnectedException e) {
-                disconnect();
-                toast("AniList disconnected, connect again");
-                return;
-            } catch (AniListClient.PermanentSyncException e) {
-                Log.w(TAG, "dropping unrecoverable sync for media " + mediaId, e);
-                STORE.dropPending(group.done.keySet());
-                STORE.markUnmatchedAll(group.done.keySet());
-            } catch (Exception e) {
-                Log.w(TAG, "sync failed for media " + mediaId + ", will retry", e);
-                scheduleRetry(e);
-                return;
-            }
-        }
+        QUEUE.syncPending(id -> findMatch(service, id));
     }
 
     // Matching.
@@ -420,8 +360,17 @@ public final class AniListSyncHelper {
     /** Saves the user's choice: media IDs separated by commas, OFF, or null to decide automatically again. */
     static void choose(String seasonId, String choice, Callback<Void> callback) {
         lookUp(callback, () -> {
-            String target = OFF.equals(choice) ? STORE.offlineOffTarget(seasonId) : null;
-            if (target != null) {
+            if (OFF.equals(choice)) {
+                String target = STORE.offlineOffTarget(seasonId);
+                if (target == null) {
+                    try {
+                        target = originalSeason(seasonId).id;
+                    } catch (Exception e) {
+                        if (seasonId == null) throw e;
+                        Log.w(TAG, "could not resolve original season for " + seasonId + ", disabling directly", e);
+                        target = seasonId;
+                    }
+                }
                 STORE.forgetMatches(target);
                 STORE.clearUnmatched();
                 STORE.record(Collections.singletonMap(AniListStore.CHOICE + target, OFF));
@@ -437,7 +386,7 @@ public final class AniListSyncHelper {
             } else {
                 STORE.record(Collections.singletonMap(AniListStore.CHOICE + season.id, choice));
             }
-            if (!OFF.equals(choice)) matchSeason(season);
+            matchSeason(season);
             return null;
         });
     }
@@ -452,7 +401,7 @@ public final class AniListSyncHelper {
                 error = "AniList: busy, try again in " + (e.waitMs / 1000 + 1) + " s";
             } catch (Exception e) {
                 Log.w(TAG, "lookup failed", e);
-                error = "AniList: check failed, tap to retry";
+                error = "AniList: check failed \u00b7 tap to retry or turn off";
             }
             T done = result;
             String reason = error;
@@ -507,8 +456,7 @@ public final class AniListSyncHelper {
                 String user = CLIENT.fetchViewer(token);
                 STORE.connect(token, user);
                 CLIENT.reset();
-                retryAt = 0;
-                retryDelay = MIN_RETRY_MS;
+                QUEUE.resetRetry();
                 toast("AniList connected as " + user);
             } catch (Exception e) {
                 Log.w(TAG, "login failed", e);
@@ -524,8 +472,7 @@ public final class AniListSyncHelper {
     }
 
     static void deleteAll() {
-        retryAt = 0;
-        retryDelay = MIN_RETRY_MS;
+        QUEUE.resetRetry();
         STORE.deleteAll();
         WORKER.execute(new Job(true, () -> {
             PANELS.clear();
