@@ -1,5 +1,6 @@
 package id.ikuradachi.onmitsu.extension.crunchyroll;
 
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -92,22 +93,34 @@ final class AniListSyncQueue {
         return backoff == null ? MIN_RETRY_MS : backoff.nextDelay;
     }
 
-    private void recordBackoff(String key) {
+    private static long earliest(long current, long candidate) {
+        return candidate <= 0 ? current : (current <= 0 ? candidate : Math.min(current, candidate));
+    }
+
+    private long recordBackoff(String key) {
         long now = clock.getAsLong();
-        backoffs.compute(key, (k, prev) -> {
+        Backoff updated = backoffs.compute(key, (k, prev) -> {
             long delay = prev == null ? MIN_RETRY_MS : prev.nextDelay;
             return new Backoff(now + delay, Math.min(delay * 2, MAX_RETRY_MS));
         });
+        return updated.retryAt;
     }
 
-    void syncPending(MatchLookup lookup) {
+    /** Returns the earliest epoch millis to retry, or 0 when nothing is waiting. */
+    long syncPending(MatchLookup lookup) {
+        Collection<String> pending = store.pending();
+        if (pending.isEmpty()) return 0;
         long now = clock.getAsLong();
-        if (now < rateLimitUntil) return;
+        if (now < rateLimitUntil) return rateLimitUntil;
+        long nextRetryAt = 0;
         Map<Integer, PendingGroup> groups = new LinkedHashMap<>();
-        for (String id : store.pending()) {
+        for (String id : pending) {
             String epKey = "e:" + id;
             Backoff epBackoff = backoffs.get(epKey);
-            if (epBackoff != null && now < epBackoff.retryAt) continue;
+            if (epBackoff != null && now < epBackoff.retryAt) {
+                nextRetryAt = earliest(nextRetryAt, epBackoff.retryAt);
+                continue;
+            }
             try {
                 String match = lookup.findMatch(id);
                 backoffs.remove(epKey);
@@ -124,7 +137,7 @@ final class AniListSyncQueue {
                 group.done.put(id, parts[2]);
             } catch (AniListClient.DisconnectedException e) {
                 onDisconnect.run();
-                return;
+                return 0;
             } catch (AniListClient.PermanentSyncException e) {
                 backoffs.remove(epKey);
                 warn.accept("dropping unrecoverable sync for " + id, e);
@@ -133,10 +146,10 @@ final class AniListSyncQueue {
             } catch (AniListClient.RateLimitException e) {
                 warn.accept("match failed for " + id + ", will retry", e);
                 rateLimitUntil = clock.getAsLong() + e.waitMs;
-                return;
+                return rateLimitUntil;
             } catch (Exception e) {
                 warn.accept("match failed for " + id + ", will retry", e);
-                recordBackoff(epKey);
+                nextRetryAt = earliest(nextRetryAt, recordBackoff(epKey));
             }
         }
 
@@ -144,7 +157,10 @@ final class AniListSyncQueue {
             int mediaId = item.getKey();
             String mediaKey = "m:" + mediaId;
             Backoff mediaBackoff = backoffs.get(mediaKey);
-            if (mediaBackoff != null && clock.getAsLong() < mediaBackoff.retryAt) continue;
+            if (mediaBackoff != null && clock.getAsLong() < mediaBackoff.retryAt) {
+                nextRetryAt = earliest(nextRetryAt, mediaBackoff.retryAt);
+                continue;
+            }
             PendingGroup group = item.getValue();
             try {
                 AniListClient.SyncResult synced = mediaSync.syncMedia(mediaId, group.maxNumber);
@@ -153,7 +169,7 @@ final class AniListSyncQueue {
                 store.finishSynced(group.done);
             } catch (AniListClient.DisconnectedException e) {
                 onDisconnect.run();
-                return;
+                return 0;
             } catch (AniListClient.PermanentSyncException e) {
                 backoffs.remove(mediaKey);
                 warn.accept("dropping unrecoverable sync for media " + mediaId, e);
@@ -162,11 +178,12 @@ final class AniListSyncQueue {
             } catch (AniListClient.RateLimitException e) {
                 warn.accept("sync failed for media " + mediaId + ", will retry", e);
                 rateLimitUntil = clock.getAsLong() + e.waitMs;
-                return;
+                return rateLimitUntil;
             } catch (Exception e) {
                 warn.accept("sync failed for media " + mediaId + ", will retry", e);
-                recordBackoff(mediaKey);
+                nextRetryAt = earliest(nextRetryAt, recordBackoff(mediaKey));
             }
         }
+        return nextRetryAt;
     }
 }

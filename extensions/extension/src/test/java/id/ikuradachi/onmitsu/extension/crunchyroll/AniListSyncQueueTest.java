@@ -286,4 +286,53 @@ public class AniListSyncQueueTest {
         });
         assertEquals(badLookupsBefore + 1, badLookups.get());
     }
+
+    @Test
+    public void syncPendingReturnsNextRetryTime() throws Exception {
+        File file = new File(tmp.getRoot(), "state.properties");
+        long now = 60_000L;
+        AtomicLong clock = new AtomicLong(now);
+        AniListStore store = newStore(file, clock);
+        store.connect("tok", "alice");
+
+        AniListSyncQueue queue = new AniListSyncQueue(
+                store,
+                (mediaId, number) -> new AniListClient.SyncResult("Show " + mediaId, number),
+                () -> {},
+                res -> {},
+                clock::get,
+                (msg, err) -> {});
+
+        // Empty queue returns 0.
+        assertEquals(0L, queue.syncPending(id -> null));
+
+        // Transient failure returns newly recorded backoff retryAt.
+        Map<String, String> pending = new LinkedHashMap<>();
+        pending.put(AniListStore.PENDING + "ep1", "");
+        pending.put(AniListStore.PENDING + "ep2", "");
+        store.record(pending);
+        assertEquals(now + AniListSyncQueue.MIN_RETRY_MS, queue.syncPending(id -> {
+            throw new IOException("temporary");
+        }));
+
+        // Rate limit returns rateLimitUntil directly even when an earlier backoff is sooner.
+        clock.set(now + 10_000L);
+        store.record(java.util.Collections.singletonMap(AniListStore.PENDING + "ep3", ""));
+        long rateRetry = queue.syncPending(id -> {
+            throw new AniListClient.RateLimitException(120_000L);
+        });
+        assertEquals(clock.get() + 120_000L, rateRetry);
+
+        // Calling again during rate limit still returns rateLimitUntil when pending is non-empty.
+        assertEquals(rateRetry, queue.syncPending(id -> "100:1:s1"));
+
+        // Emptying pending returns 0 even while rateLimitUntil > now.
+        store.dropPending(java.util.Arrays.asList("ep1", "ep2", "ep3"));
+        assertEquals(0L, queue.syncPending(id -> null));
+
+        // Once rate limit passes, syncing remaining pending returns 0.
+        clock.set(rateRetry);
+        store.record(java.util.Collections.singletonMap(AniListStore.PENDING + "ep4", ""));
+        assertEquals(0L, queue.syncPending(id -> "100:4:s1"));
+    }
 }
