@@ -195,24 +195,34 @@ public final class AniListSyncHelper {
         WORKER.execute(new Job(true, () -> {
             try {
                 if (STORE.get(AniListStore.TOKEN) == null) return;
-                onMarked(service, contentIds);
+                // Saved first, so a failed Crunchyroll request or a closed app does not lose the mark.
+                STORE.record(Collections.singletonMap(
+                        AniListStore.MARK + contentIds, Long.toString(System.currentTimeMillis())));
+                QUEUE.clearMarkBackoff(contentIds);
+                sync(service);
             } catch (Throwable t) {
                 Log.w(TAG, "mark as watched failed", t);
             }
         }));
     }
 
+    /** Saves the marked episodes as pending; throws if some could not be loaded. */
     private static void onMarked(Object service, String contentIds) throws Exception {
         List<String> ids = new ArrayList<>();
         List<?> panels = null;
+        Exception failure = null;
         try {
             panels = data(call(service, "getPanels", contentIds, null));
         } catch (Exception e) {
             if (contentIds.contains(",")) throw e;
             Log.w(TAG, "getPanels failed for " + contentIds + ", trying as series", e);
+            failure = e;
         }
         if (panels == null || panels.isEmpty()) {
-            if (!contentIds.contains(",")) collectSeries(service, contentIds, ids);
+            if (!contentIds.contains(",")) {
+                Exception skipped = collectSeries(service, contentIds, ids);
+                if (skipped != null || !ids.isEmpty()) failure = skipped;
+            }
         } else {
             for (Object panel : panels) {
                 String id = (String) get(panel, "getId");
@@ -223,7 +233,10 @@ public final class AniListSyncHelper {
                         ids.add(id);
                     }
                 } else if ("series".equals(type)) {
-                    if (id != null && !id.isEmpty()) collectSeries(service, id, ids);
+                    if (id != null && !id.isEmpty()) {
+                        Exception skipped = collectSeries(service, id, ids);
+                        if (skipped != null) failure = skipped;
+                    }
                 }
             }
         }
@@ -240,10 +253,12 @@ public final class AniListSyncHelper {
             CHECKED.clear();
             STORE.record(newlyPending);
         }
-        sync(service);
+        if (failure != null) throw failure;
     }
 
-    private static void collectSeries(Object service, String seriesId, List<String> ids) throws Exception {
+    /** Returns the failure of a season that could not be loaded, or null. */
+    private static Exception collectSeries(Object service, String seriesId, List<String> ids) throws Exception {
+        Exception failure = null;
         for (Object season : data(call(service, "getSeasons", seriesId))) {
             String seasonId = (String) get(season, "getId");
             if (seasonId == null || seasonId.isEmpty()) continue;
@@ -251,13 +266,17 @@ public final class AniListSyncHelper {
                 ids.addAll(loadSeason(service, seasonId).ids);
             } catch (Exception e) {
                 Log.w(TAG, "could not load season " + seasonId + " of series " + seriesId, e);
+                failure = e;
             }
         }
+        return failure;
     }
 
     private static void sync(Object service) {
         CHECKED.values().removeIf(Objects::nonNull);
-        long retryAt = QUEUE.syncPending(id -> findMatch(service, id));
+        long marksRetryAt = QUEUE.expandMarks(contentIds -> onMarked(service, contentIds));
+        long retryAt = AniListSyncQueue.earliest(
+                QUEUE.syncPending(id -> findMatch(service, id)), marksRetryAt);
         MAIN.removeCallbacks(RETRY);
         if (retryAt > 0) MAIN.postDelayed(RETRY, Math.max(1L, retryAt - System.currentTimeMillis()));
     }
@@ -401,6 +420,10 @@ public final class AniListSyncHelper {
             saved.put(key, match);
         }
         Log.i(TAG, "season " + season.id + ": matched " + matched + " of " + season.ids.size());
+        // Without ani.zip a partial match can be shifted by an episode, and saved matches never change.
+        if (matched < season.ids.size() && CLIENT.episodeDataMissing()) {
+            throw new IOException("ani.zip unavailable for season " + season.id);
+        }
         if (!media.isEmpty()) {
             saved.put(AniListStore.SUMMARY + season.id,
                     String.join(",", media) + ":" + matched + ":" + season.ids.size());
@@ -489,8 +512,8 @@ public final class AniListSyncHelper {
             } else {
                 STORE.record(Collections.singletonMap(AniListStore.CHOICE + season.id, choice));
             }
-            matchSeason(season);
             QUEUE.clearItemBackoffs();
+            matchSeason(season);
             return null;
         });
     }

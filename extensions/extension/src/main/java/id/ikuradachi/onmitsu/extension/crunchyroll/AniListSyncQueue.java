@@ -1,7 +1,9 @@
 package id.ikuradachi.onmitsu.extension.crunchyroll;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
@@ -15,9 +17,14 @@ import java.util.function.LongSupplier;
 final class AniListSyncQueue {
     static final long MIN_RETRY_MS = TimeUnit.MINUTES.toMillis(1);
     static final long MAX_RETRY_MS = TimeUnit.HOURS.toMillis(1);
+    static final long MARK_TTL_MS = TimeUnit.DAYS.toMillis(1);
 
     interface MatchLookup {
         String findMatch(String id) throws Exception;
+    }
+
+    interface MarkExpander {
+        void expand(String contentIds) throws Exception;
     }
 
     interface MediaSync {
@@ -69,6 +76,10 @@ final class AniListSyncQueue {
         backoffs.clear();
     }
 
+    void clearMarkBackoff(String contentIds) {
+        backoffs.remove("k:" + contentIds);
+    }
+
     long rateLimitUntil() {
         return rateLimitUntil;
     }
@@ -93,17 +104,50 @@ final class AniListSyncQueue {
         return backoff == null ? MIN_RETRY_MS : backoff.nextDelay;
     }
 
-    private static long earliest(long current, long candidate) {
+    static long earliest(long current, long candidate) {
         return candidate <= 0 ? current : (current <= 0 ? candidate : Math.min(current, candidate));
     }
 
-    private long recordBackoff(String key) {
-        long now = clock.getAsLong();
+    private long recordBackoff(String key, long now) {
         Backoff updated = backoffs.compute(key, (k, prev) -> {
             long delay = prev == null ? MIN_RETRY_MS : prev.nextDelay;
             return new Backoff(now + delay, Math.min(delay * 2, MAX_RETRY_MS));
         });
         return updated.retryAt;
+    }
+
+    /** When this was marked; a time that cannot be read counts as expired. */
+    private long markedAt(String mark) {
+        try {
+            return Long.parseLong(store.get(AniListStore.MARK + mark));
+        } catch (NumberFormatException e) {
+            return -MARK_TTL_MS;
+        }
+    }
+
+    /** Turns saved marks into pending episodes. Returns the earliest epoch millis to retry, or 0. */
+    long expandMarks(MarkExpander expander) {
+        long nextRetryAt = 0;
+        for (String mark : store.marks()) {
+            String key = "k:" + mark;
+            Backoff backoff = backoffs.get(key);
+            if (backoff != null && clock.getAsLong() < backoff.retryAt) {
+                nextRetryAt = earliest(nextRetryAt, backoff.retryAt);
+                continue;
+            }
+            try {
+                expander.expand(mark);
+            } catch (Exception e) {
+                warn.accept("could not load marked " + mark, e);
+                if (clock.getAsLong() - markedAt(mark) < MARK_TTL_MS) {
+                    nextRetryAt = earliest(nextRetryAt, recordBackoff(key, clock.getAsLong()));
+                    continue;
+                }
+            }
+            backoffs.remove(key);
+            store.remove(AniListStore.MARK + mark);
+        }
+        return nextRetryAt;
     }
 
     /** Returns the earliest epoch millis to retry, or 0 when nothing is waiting. */
@@ -113,6 +157,7 @@ final class AniListSyncQueue {
         long now = clock.getAsLong();
         if (now < rateLimitUntil) return rateLimitUntil;
         long nextRetryAt = 0;
+        List<String> failed = new ArrayList<>();
         Map<Integer, PendingGroup> groups = new LinkedHashMap<>();
         for (String id : pending) {
             String epKey = "e:" + id;
@@ -149,9 +194,13 @@ final class AniListSyncQueue {
                 return rateLimitUntil;
             } catch (Exception e) {
                 warn.accept("match failed for " + id + ", will retry", e);
-                nextRetryAt = earliest(nextRetryAt, recordBackoff(epKey));
+                failed.add(epKey);
             }
         }
+
+        // One time for all, so episodes that fail together are retried together.
+        long failedAt = clock.getAsLong();
+        for (String epKey : failed) nextRetryAt = earliest(nextRetryAt, recordBackoff(epKey, failedAt));
 
         for (Map.Entry<Integer, PendingGroup> item : groups.entrySet()) {
             int mediaId = item.getKey();
@@ -181,7 +230,7 @@ final class AniListSyncQueue {
                 return rateLimitUntil;
             } catch (Exception e) {
                 warn.accept("sync failed for media " + mediaId + ", will retry", e);
-                nextRetryAt = earliest(nextRetryAt, recordBackoff(mediaKey));
+                nextRetryAt = earliest(nextRetryAt, recordBackoff(mediaKey, clock.getAsLong()));
             }
         }
         return nextRetryAt;
