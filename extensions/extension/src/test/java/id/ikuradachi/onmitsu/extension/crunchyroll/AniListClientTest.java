@@ -461,6 +461,22 @@ public class AniListClientTest {
     }
 
     @Test
+    public void impossibleStartDateDoesNotFailTheMatch() throws Exception {
+        apiHandler.set((path, body) -> new Response(200, "{\"data\":{\"Page\":{\"media\":["
+                + "{\"id\":601,\"episodes\":1,\"format\":\"TV\",\"title\":{\"userPreferred\":\"Bad\"},"
+                + "\"startDate\":{\"year\":2025,\"month\":2,\"day\":31}},"
+                + "{\"id\":602,\"episodes\":1,\"format\":\"TV\",\"title\":{\"userPreferred\":\"Good\"},"
+                + "\"startDate\":{\"year\":2025,\"month\":1,\"day\":1}}]}}}"));
+        aniZipHandler.set((path, body) -> new Response(200, path.endsWith("602")
+                ? "{\"episodes\":{\"1\":{\"airdate\":\"2025-01-01\",\"title\":{\"en\":\"Ep 1\"}}}}"
+                : "{\"episodes\":{}}"));
+
+        List<AniListMatcher.Episode> eps = Collections.singletonList(
+                new AniListMatcher.Episode("Ep 1", LocalDate.of(2025, 1, 1)));
+        assertEquals(602, newClient("tok").matchEpisodes(eps, "Good", "").get(0).id);
+    }
+
+    @Test
     public void brokenAniZipReplyIsNotCached() throws Exception {
         AtomicInteger aniZipHits = new AtomicInteger();
         apiHandler.set((path, body) -> new Response(200, "{\"data\":{\"Page\":{\"media\":["

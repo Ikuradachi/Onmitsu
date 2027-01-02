@@ -18,6 +18,10 @@ public final class SpoilerBlurHelper {
 
     private static final Map<ImageView, Integer> PENDING_BLUR_DP = new WeakHashMap<>();
 
+    // Used only on the main thread. Setting the same instance again does not redraw the view.
+    private static RenderEffect cachedEffect;
+    private static float cachedEffectPx;
+
     private SpoilerBlurHelper() {
     }
 
@@ -55,7 +59,11 @@ public final class SpoilerBlurHelper {
                 PENDING_BLUR_DP.remove(view);
             }
             float px = dpToPx(radiusDp, view.getResources().getDisplayMetrics().density);
-            view.setRenderEffect(RenderEffect.createBlurEffect(px, px, Shader.TileMode.CLAMP));
+            if (cachedEffect == null || cachedEffectPx != px) {
+                cachedEffect = RenderEffect.createBlurEffect(px, px, Shader.TileMode.CLAMP);
+                cachedEffectPx = px;
+            }
+            view.setRenderEffect(cachedEffect);
         } else {
             synchronized (PENDING_BLUR_DP) {
                 PENDING_BLUR_DP.put(view, radiusDp);

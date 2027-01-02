@@ -6,6 +6,7 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -23,6 +24,7 @@ import java.util.function.BiConsumer;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
@@ -250,11 +252,9 @@ final class AniListClient {
             int id = media.getInt("id");
             titles.put(id, media.getJSONObject("title").optString("userPreferred"));
             if (found.containsKey(id)) continue;
-            JSONObject start = media.getJSONObject("startDate");
             AniListMatcher.Entry entry = new AniListMatcher.Entry(id,
                     media.isNull("episodes") ? null : (Integer) media.getInt("episodes"),
-                    start.isNull("year") || start.isNull("month") || start.isNull("day") ? null
-                            : LocalDate.of(start.getInt("year"), start.getInt("month"), start.getInt("day")));
+                    startDate(media.getJSONObject("startDate")));
 
             CachedAniZip cached = aniZipCache.get(id);
             if (cached != null && clock.getAsLong() < cached.expiresAt) {
@@ -375,6 +375,16 @@ final class AniListClient {
         if (in == null) return "";
         try (Scanner scanner = new Scanner(in, "UTF-8").useDelimiter("\\A")) {
             return scanner.hasNext() ? scanner.next() : "";
+        }
+    }
+
+    /** Null when incomplete or impossible, so one bad entry does not fail the whole search. */
+    private static LocalDate startDate(JSONObject start) throws JSONException {
+        if (start.isNull("year") || start.isNull("month") || start.isNull("day")) return null;
+        try {
+            return LocalDate.of(start.getInt("year"), start.getInt("month"), start.getInt("day"));
+        } catch (DateTimeException e) {
+            return null;
         }
     }
 
