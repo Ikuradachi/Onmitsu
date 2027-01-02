@@ -7,6 +7,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -33,6 +36,7 @@ final class AniListStore {
     static final String TOKEN = "token";
     static final String USER = "user";
     static final String LOGIN_STARTED = "login_started";
+    static final String LOGIN_STATE = "login_state";
     /** Watched but not yet confirmed by AniList. */
     static final String PENDING = "pending.";
     static final String DONE = "done.";
@@ -56,14 +60,29 @@ final class AniListStore {
     private final LongSupplier clock;
     private final BiConsumer<String, Throwable> warn;
 
+    private static final SecureRandom RANDOM = new SecureRandom();
+
     private final Set<String> unmatched = ConcurrentHashMap.newKeySet();
     private final Map<String, Long> unmatchedSeasons = new ConcurrentHashMap<>();
 
     private Properties state;
     private volatile boolean stateLoaded;
     private volatile String connectedUser;
+    private long authGeneration;
     private long stateVersion;
     private long savedVersion;
+
+    static final class LoginAttempt {
+        final String started;
+        final String state;
+        final long authGeneration;
+
+        LoginAttempt(String started, String state, long authGeneration) {
+            this.started = started;
+            this.state = state;
+            this.authGeneration = authGeneration;
+        }
+    }
 
     AniListStore(Callable<File> fileSupplier, Executor disk, LongSupplier clock,
                  BiConsumer<String, Throwable> warn) {
@@ -313,6 +332,39 @@ final class AniListStore {
         return ids;
     }
 
+    synchronized long authGeneration() {
+        return authGeneration;
+    }
+
+    synchronized void startLogin(long startedAtMs, String loginState) {
+        authGeneration++;
+        Properties props = state();
+        props.setProperty(LOGIN_STARTED, Long.toString(startedAtMs));
+        props.setProperty(LOGIN_STATE, loginState);
+        markDirty();
+    }
+
+    synchronized void clearLoginAttempt() {
+        Properties props = state();
+        boolean changed = props.remove(LOGIN_STARTED) != null;
+        if (props.remove(LOGIN_STATE) != null) changed = true;
+        if (changed) markDirty();
+    }
+
+    synchronized LoginAttempt consumeLoginAttempt() {
+        Properties props = state();
+        String started = (String) props.remove(LOGIN_STARTED);
+        String loginState = (String) props.remove(LOGIN_STATE);
+        if (started != null || loginState != null) markDirty();
+        return new LoginAttempt(started, loginState, authGeneration);
+    }
+
+    synchronized boolean connectIfCurrent(String token, String user, long expectedGeneration) {
+        if (authGeneration != expectedGeneration) return false;
+        connect(token, user);
+        return true;
+    }
+
     synchronized void connect(String token, String user) {
         // Another account has its own progress.
         if (!user.equals(get(USER))) {
@@ -327,12 +379,14 @@ final class AniListStore {
     }
 
     /** Signs out but keeps unsent episodes, for when the token expired. */
-    void disconnect() {
+    synchronized void disconnect() {
+        authGeneration++;
         remove(TOKEN);
     }
 
     /** Signs out and deletes everything saved. */
     synchronized void deleteAll() {
+        authGeneration++;
         unmatched.clear();
         unmatchedSeasons.clear();
         state = new Properties();
@@ -427,11 +481,30 @@ final class AniListStore {
 
     // Pure OAuth fragment and window checks.
 
+    static String generateLoginState() {
+        byte[] bytes = new byte[16];
+        RANDOM.nextBytes(bytes);
+        StringBuilder hex = new StringBuilder(bytes.length * 2);
+        for (byte b : bytes) {
+            hex.append(Character.forDigit((b >>> 4) & 0x0f, 16));
+            hex.append(Character.forDigit(b & 0x0f, 16));
+        }
+        return hex.toString();
+    }
+
     static String extractAccessToken(String encodedFragment) {
+        return extractFragmentParam(encodedFragment, "access_token");
+    }
+
+    static String extractState(String encodedFragment) {
+        return extractFragmentParam(encodedFragment, "state");
+    }
+
+    private static String extractFragmentParam(String encodedFragment, String key) {
         if (encodedFragment == null || encodedFragment.isEmpty()) return null;
         for (String pair : encodedFragment.split("&")) {
             int eq = pair.indexOf('=');
-            if (eq <= 0 || !"access_token".equals(pair.substring(0, eq))) continue;
+            if (eq <= 0 || !key.equals(pair.substring(0, eq))) continue;
             try {
                 String value = URLDecoder.decode(pair.substring(eq + 1), "UTF-8");
                 return value.isEmpty() ? null : value;
@@ -440,6 +513,16 @@ final class AniListStore {
             }
         }
         return null;
+    }
+
+    static boolean isLoginStateValid(String expected, String actual) {
+        if (expected == null || expected.isEmpty() || actual == null || actual.isEmpty()) {
+            return false;
+        }
+        return MessageDigest.isEqual(
+                expected.getBytes(StandardCharsets.UTF_8),
+                actual.getBytes(StandardCharsets.UTF_8)
+        );
     }
 
     static boolean isLoginWindowValid(String started, long nowMs) {

@@ -9,8 +9,10 @@ import android.view.ViewParent;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Rewrites ASS subtitle tracks ([V4+ Styles] and non-positioned [Events] Dialogue lines)
@@ -145,12 +147,40 @@ public final class SubtitleStyleHelper {
         float shadowDepth = prefs != null
                 ? prefs.getFloat(KEY_SHADOW_DEPTH, getDefaultShadowDepth())
                 : getDefaultShadowDepth();
-        String primaryColor = normalizeAssColor(prefs != null
+        String primaryColor = prefs != null
                 ? prefs.getString(KEY_PRIMARY_COLOR, getDefaultPrimaryColor())
-                : getDefaultPrimaryColor());
-        String outlineColor = normalizeAssColor(prefs != null
+                : getDefaultPrimaryColor();
+        String outlineColor = prefs != null
                 ? prefs.getString(KEY_OUTLINE_COLOR, getDefaultOutlineColor())
-                : getDefaultOutlineColor());
+                : getDefaultOutlineColor();
+
+        return rewriteAssScript(
+                subtitlesText,
+                fontScale,
+                scaleInlineFs,
+                marginVOffset,
+                outlineWidth,
+                shadowDepth,
+                primaryColor,
+                outlineColor
+        );
+    }
+
+    static String rewriteAssScript(
+            String subtitlesText,
+            float fontScale,
+            boolean scaleInlineFs,
+            int marginVOffset,
+            float outlineWidth,
+            float shadowDepth,
+            String rawPrimaryColor,
+            String rawOutlineColor
+    ) {
+        if (subtitlesText == null || subtitlesText.isEmpty()) {
+            return subtitlesText;
+        }
+        String primaryColor = normalizeAssColor(rawPrimaryColor);
+        String outlineColor = normalizeAssColor(rawOutlineColor);
 
         boolean hasFontScale = fontScale > 0f && Math.abs(fontScale - 1.0f) > 0.001f;
         boolean hasMarginOffset = marginVOffset != 0;
@@ -163,6 +193,8 @@ public final class SubtitleStyleHelper {
                 && !hasShadow && !hasPrimaryColor && !hasOutlineColor) {
             return subtitlesText;
         }
+
+        Set<String> positionedOnlyStyles = findPositionedOnlyStyles(subtitlesText);
 
         StringBuilder out = new StringBuilder(subtitlesText.length() + 256);
         int len = subtitlesText.length();
@@ -285,29 +317,32 @@ public final class SubtitleStyleHelper {
                     styleBottomAligned.put(styleName, isBottom);
                 }
 
-                if (hasFontScale && styleFontsizeIdx >= 0 && styleFontsizeIdx < fields.length) {
-                    float fs = parseFloatSafe(fields[styleFontsizeIdx].trim(), -1f);
-                    if (fs > 0f) {
-                        fields[styleFontsizeIdx] = formatAssNumber(fs * fontScale);
+                // Leave styles used exclusively by \pos/\move signs untouched so signs stay consistent.
+                if (!positionedOnlyStyles.contains(stripLeadingAsterisk(styleName))) {
+                    if (hasFontScale && styleFontsizeIdx >= 0 && styleFontsizeIdx < fields.length) {
+                        float fs = parseFloatSafe(fields[styleFontsizeIdx].trim(), -1f);
+                        if (fs > 0f) {
+                            fields[styleFontsizeIdx] = formatAssNumber(fs * fontScale);
+                        }
                     }
-                }
-                if (hasMarginOffset && isBottom && styleMarginVIdx >= 0 && styleMarginVIdx < fields.length) {
-                    int mv = parseIntSafe(fields[styleMarginVIdx].trim(), -1);
-                    if (mv >= 0) {
-                        fields[styleMarginVIdx] = String.valueOf(Math.max(0, mv + scaledMarginVDelta));
+                    if (hasMarginOffset && isBottom && styleMarginVIdx >= 0 && styleMarginVIdx < fields.length) {
+                        int mv = parseIntSafe(fields[styleMarginVIdx].trim(), -1);
+                        if (mv >= 0) {
+                            fields[styleMarginVIdx] = String.valueOf(Math.max(0, mv + scaledMarginVDelta));
+                        }
                     }
-                }
-                if (hasOutline && styleOutlineIdx >= 0 && styleOutlineIdx < fields.length) {
-                    fields[styleOutlineIdx] = formatAssNumber(outlineWidth);
-                }
-                if (hasShadow && styleShadowIdx >= 0 && styleShadowIdx < fields.length) {
-                    fields[styleShadowIdx] = formatAssNumber(shadowDepth);
-                }
-                if (hasPrimaryColor && stylePrimaryColorIdx >= 0 && stylePrimaryColorIdx < fields.length) {
-                    fields[stylePrimaryColorIdx] = primaryColor;
-                }
-                if (hasOutlineColor && styleOutlineColorIdx >= 0 && styleOutlineColorIdx < fields.length) {
-                    fields[styleOutlineColorIdx] = outlineColor;
+                    if (hasOutline && styleOutlineIdx >= 0 && styleOutlineIdx < fields.length) {
+                        fields[styleOutlineIdx] = formatAssNumber(outlineWidth);
+                    }
+                    if (hasShadow && styleShadowIdx >= 0 && styleShadowIdx < fields.length) {
+                        fields[styleShadowIdx] = formatAssNumber(shadowDepth);
+                    }
+                    if (hasPrimaryColor && stylePrimaryColorIdx >= 0 && stylePrimaryColorIdx < fields.length) {
+                        fields[stylePrimaryColorIdx] = primaryColor;
+                    }
+                    if (hasOutlineColor && styleOutlineColorIdx >= 0 && styleOutlineColorIdx < fields.length) {
+                        fields[styleOutlineColorIdx] = outlineColor;
+                    }
                 }
 
                 out.append(prefix).append(leadingWs);
@@ -672,6 +707,74 @@ public final class SubtitleStyleHelper {
             m.invoke(renderer, width, height);
         } catch (Exception ignored) {
         }
+    }
+
+    private static Set<String> findPositionedOnlyStyles(String subtitlesText) {
+        Set<String> positioned = new HashSet<>();
+        Set<String> unpositioned = new HashSet<>();
+        int len = subtitlesText.length();
+        int pos = 0;
+        int section = SECTION_NONE;
+        int evStyleIdx = -1;
+        int evTextIdx = -1;
+
+        while (pos < len) {
+            int nl = subtitlesText.indexOf('\n', pos);
+            int lineEnd = nl >= 0 ? nl : len;
+            boolean hasCr = lineEnd > pos && subtitlesText.charAt(lineEnd - 1) == '\r';
+            String line = subtitlesText.substring(pos, hasCr ? lineEnd - 1 : lineEnd);
+            String checkLine = pos == 0 && !line.isEmpty() && line.charAt(0) == '\uFEFF'
+                    ? line.substring(1)
+                    : line;
+            String trimmed = checkLine.trim();
+
+            if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
+                section = trimmed.equalsIgnoreCase("[Events]") ? SECTION_EVENTS : SECTION_OTHER;
+            } else if (section == SECTION_EVENTS && startsWithIgnoreCase(trimmed, "Format:")) {
+                String[] cols = trimmed.substring("Format:".length()).split(",", -1);
+                evStyleIdx = -1;
+                evTextIdx = cols.length > 0 ? cols.length - 1 : -1;
+                for (int i = 0; i < cols.length; i++) {
+                    String col = cols[i].trim().toLowerCase(Locale.US);
+                    if ("style".equals(col)) {
+                        evStyleIdx = i;
+                    } else if ("text".equals(col)) {
+                        evTextIdx = i;
+                    }
+                }
+            } else if (section == SECTION_EVENTS
+                    && evStyleIdx >= 0
+                    && evTextIdx >= 0
+                    && startsWithIgnoreCase(trimmed, "Dialogue:")) {
+                int colonIdx = line.indexOf(':');
+                String payload = line.substring(colonIdx + 1);
+                payload = payload.substring(extractLeadingSpace(payload).length());
+                String[] fields = splitBounded(payload, ',', evTextIdx + 1);
+                if (fields.length > evTextIdx && fields.length > evStyleIdx) {
+                    String style = stripLeadingAsterisk(fields[evStyleIdx].trim());
+                    if (!style.isEmpty()) {
+                        if (hasPositioningTag(fields[evTextIdx])) {
+                            positioned.add(style);
+                        } else {
+                            unpositioned.add(style);
+                        }
+                    }
+                }
+            }
+
+            if (nl >= 0) {
+                pos = nl + 1;
+            } else {
+                break;
+            }
+        }
+
+        positioned.removeAll(unpositioned);
+        return positioned;
+    }
+
+    private static String stripLeadingAsterisk(String styleName) {
+        return styleName.startsWith("*") ? styleName.substring(1) : styleName;
     }
 
     private static boolean hasPositioningTag(String text) {

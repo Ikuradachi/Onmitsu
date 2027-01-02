@@ -566,36 +566,41 @@ public final class AniListSyncHelper {
     }
 
     static void startLogin(Context context) {
-        STORE.put(AniListStore.LOGIN_STARTED, Long.toString(System.currentTimeMillis()));
+        String state = AniListStore.generateLoginState();
+        STORE.startLogin(System.currentTimeMillis(), state);
         try {
-            context.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(LOGIN_URL))
+            context.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(LOGIN_URL + "&state=" + state))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         } catch (ActivityNotFoundException e) {
-            STORE.remove(AniListStore.LOGIN_STARTED);
+            STORE.clearLoginAttempt();
             toast("No browser found to open AniList");
         }
     }
 
-    /** Accepts a token only shortly after the user tapped Connect, and only once. */
+    /** Accepts a token only shortly after the user tapped Connect, with matching OAuth state, and only once. */
     static void finishLogin(Uri redirect) {
-        String started = STORE.get(AniListStore.LOGIN_STARTED);
-        STORE.remove(AniListStore.LOGIN_STARTED);
-        String token = AniListStore.extractAccessToken(
-                redirect == null ? null : redirect.getEncodedFragment());
-        if (token == null || !AniListStore.isLoginWindowValid(started, System.currentTimeMillis())) {
+        AniListStore.LoginAttempt attempt = STORE.consumeLoginAttempt();
+        String fragment = redirect == null ? null : redirect.getEncodedFragment();
+        String token = AniListStore.extractAccessToken(fragment);
+        String returnedState = AniListStore.extractState(fragment);
+        if (token == null
+                || !AniListStore.isLoginWindowValid(attempt.started, System.currentTimeMillis())
+                || !AniListStore.isLoginStateValid(attempt.state, returnedState)) {
             toast("AniList was not connected");
             return;
         }
         WORKER.execute(new Job(true, () -> {
+            if (STORE.authGeneration() != attempt.authGeneration) return;
             boolean connected = false;
             try {
                 String user = CLIENT.fetchViewer(token);
-                STORE.connect(token, user);
+                if (!STORE.connectIfCurrent(token, user, attempt.authGeneration)) return;
                 CLIENT.reset();
                 QUEUE.resetRetry();
                 toast("AniList connected as " + user);
                 connected = true;
             } catch (Exception e) {
+                if (STORE.authGeneration() != attempt.authGeneration) return;
                 Log.w(TAG, "login failed", e);
                 toast("AniList was not connected");
             }
