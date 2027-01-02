@@ -18,6 +18,7 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewParent;
+import android.view.accessibility.AccessibilityManager;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.ImageView;
@@ -211,6 +212,7 @@ public final class ScreenLockHelper {
 
                 @Override
                 public void onViewDetachedFromWindow(View v) {
+                    playerRoot.removeOnAttachStateChangeListener(this);
                     clearLockOnDetach(playerRoot);
                 }
             });
@@ -234,7 +236,8 @@ public final class ScreenLockHelper {
 
     private static void clearLockOnDetach(ViewGroup playerRoot) {
         synchronized (LOCK_STATES) {
-            LockState state = LOCK_STATES.get(playerRoot);
+            // The pill in the state points back to its key, so a WeakHashMap alone never frees the entry.
+            LockState state = LOCK_STATES.remove(playerRoot);
             if (state != null) {
                 state.locked = false;
                 state.pillTouchTracking = false;
@@ -304,6 +307,9 @@ public final class ScreenLockHelper {
                 Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL
         );
         lp.bottomMargin = dpToPxInt(context, 32f);
+        // Only accessibility services reach this: handleDispatchTouchEvent consumes normal touches.
+        pill.setContentDescription("Unlock screen");
+        pill.setOnClickListener(v -> setLocked(playerRoot, false));
         playerRoot.addView(pill, lp);
 
         state.unlockPill = pill;
@@ -322,6 +328,13 @@ public final class ScreenLockHelper {
         pill.setAlpha(1f);
         pill.setVisibility(View.VISIBLE);
         pill.bringToFront();
+
+        // TalkBack users need more than PILL_AUTO_HIDE_MS to find the pill, so leave it up.
+        AccessibilityManager am = (AccessibilityManager) pill.getContext()
+                .getSystemService(Context.ACCESSIBILITY_SERVICE);
+        if (am != null && am.isTouchExplorationEnabled()) {
+            return;
+        }
 
         state.hidePillRunnable = new Runnable() {
             @Override

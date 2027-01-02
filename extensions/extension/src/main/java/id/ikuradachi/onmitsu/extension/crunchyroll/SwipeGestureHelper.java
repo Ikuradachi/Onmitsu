@@ -271,6 +271,11 @@ public final class SwipeGestureHelper {
 
             @Override
             public void onViewDetachedFromWindow(View v) {
+                // The HUD in the state points back to its key, so a WeakHashMap alone never frees the entry.
+                container.removeOnAttachStateChangeListener(this);
+                synchronized (STATES) {
+                    STATES.remove(container);
+                }
                 if (state.hideRunnable != null) {
                     MAIN_HANDLER.removeCallbacks(state.hideRunnable);
                     state.hideRunnable = null;

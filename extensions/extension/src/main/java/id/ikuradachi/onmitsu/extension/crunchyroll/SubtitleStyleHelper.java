@@ -1,7 +1,6 @@
 package id.ikuradachi.onmitsu.extension.crunchyroll;
 
 import android.content.Context;
-import android.content.SharedPreferences;
 import android.util.TypedValue;
 import android.view.View;
 import android.view.ViewGroup;
@@ -27,17 +26,6 @@ public final class SubtitleStyleHelper {
     private static final float DEFAULT_ASPECT_RATIO = 16f / 9f;
     private static final int FALLBACK_EXO_CONTENT_FRAME_ID = 0x7f0b03ad;
     private static final int FALLBACK_SUBTITLES_RENDERER_ID = 0x7f0b0a58;
-
-    private static final String PREFS_NAME = "onmitsu_player_prefs";
-    private static final String KEY_FONT_SCALE = "subtitles_font_scale";
-    private static final String KEY_SCALE_INLINE_FS = "subtitles_scale_inline_fs";
-    private static final String KEY_MARGIN_V_OFFSET = "subtitles_margin_v_offset";
-    private static final String KEY_BOTTOM_SAFE_DP = "subtitles_bottom_safe_dp";
-    private static final String KEY_OUTLINE_WIDTH = "subtitles_outline_width";
-    private static final String KEY_SHADOW_DEPTH = "subtitles_shadow_depth";
-    private static final String KEY_PRIMARY_COLOR = "subtitles_primary_color";
-    private static final String KEY_OUTLINE_COLOR = "subtitles_outline_color";
-    private static final String KEY_ADAPT_RESIZE_MODE = "subtitles_adapt_resize_mode";
 
     private static final int SECTION_NONE = 0;
     private static final int SECTION_SCRIPT_INFO = 1;
@@ -131,28 +119,13 @@ public final class SubtitleStyleHelper {
             return subtitlesText;
         }
 
-        SharedPreferences prefs = getPrefs(context);
-        float fontScale = prefs != null
-                ? prefs.getFloat(KEY_FONT_SCALE, getDefaultFontScale())
-                : getDefaultFontScale();
-        boolean scaleInlineFs = prefs != null
-                ? prefs.getBoolean(KEY_SCALE_INLINE_FS, isScaleInlineFsTagsDefault())
-                : isScaleInlineFsTagsDefault();
-        int marginVOffset = prefs != null
-                ? prefs.getInt(KEY_MARGIN_V_OFFSET, getDefaultAssMarginVOffset())
-                : getDefaultAssMarginVOffset();
-        float outlineWidth = prefs != null
-                ? prefs.getFloat(KEY_OUTLINE_WIDTH, getDefaultOutlineWidth())
-                : getDefaultOutlineWidth();
-        float shadowDepth = prefs != null
-                ? prefs.getFloat(KEY_SHADOW_DEPTH, getDefaultShadowDepth())
-                : getDefaultShadowDepth();
-        String primaryColor = prefs != null
-                ? prefs.getString(KEY_PRIMARY_COLOR, getDefaultPrimaryColor())
-                : getDefaultPrimaryColor();
-        String outlineColor = prefs != null
-                ? prefs.getString(KEY_OUTLINE_COLOR, getDefaultOutlineColor())
-                : getDefaultOutlineColor();
+        float fontScale = getDefaultFontScale();
+        boolean scaleInlineFs = isScaleInlineFsTagsDefault();
+        int marginVOffset = getDefaultAssMarginVOffset();
+        float outlineWidth = getDefaultOutlineWidth();
+        float shadowDepth = getDefaultShadowDepth();
+        String primaryColor = getDefaultPrimaryColor();
+        String outlineColor = getDefaultOutlineColor();
 
         return rewriteAssScript(
                 subtitlesText,
@@ -434,8 +407,8 @@ public final class SubtitleStyleHelper {
 
         View view = rendererView instanceof View ? (View) rendererView : null;
         Context context = view != null ? view.getContext() : null;
-        boolean adaptResizeMode = isAdaptMarginsToResizeMode(context);
-        int extraBottomDp = getBottomSafeMarginDp(context);
+        boolean adaptResizeMode = isAdaptMarginsToResizeModeDefault();
+        int extraBottomDp = getDefaultBottomSafeMarginDp();
 
         int resizeMode = RESIZE_MODE_FIT;
         float videoAspect = DEFAULT_ASPECT_RATIO;
@@ -487,7 +460,7 @@ public final class SubtitleStyleHelper {
      * immediately after PlayerView.setResizeMode(int) changes.
      */
     public static void refreshSubtitlesLayout(View playerView) {
-        if (playerView == null || !isAdaptMarginsToResizeMode(playerView.getContext())) {
+        if (playerView == null || !isAdaptMarginsToResizeModeDefault()) {
             return;
         }
 
@@ -511,27 +484,6 @@ public final class SubtitleStyleHelper {
             m.invoke(subtitlesView, w, h, w, h);
         } catch (Exception ignored) {
         }
-    }
-
-    private static SharedPreferences getPrefs(Context context) {
-        if (context == null) {
-            return null;
-        }
-        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-    }
-
-    private static boolean isAdaptMarginsToResizeMode(Context context) {
-        SharedPreferences prefs = getPrefs(context);
-        return prefs != null
-                ? prefs.getBoolean(KEY_ADAPT_RESIZE_MODE, isAdaptMarginsToResizeModeDefault())
-                : isAdaptMarginsToResizeModeDefault();
-    }
-
-    private static int getBottomSafeMarginDp(Context context) {
-        SharedPreferences prefs = getPrefs(context);
-        return prefs != null
-                ? prefs.getInt(KEY_BOTTOM_SAFE_DP, getDefaultBottomSafeMarginDp())
-                : getDefaultBottomSafeMarginDp();
     }
 
     private static View findAncestorPlayerView(View view) {
