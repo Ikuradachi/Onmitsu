@@ -9,6 +9,7 @@ import java.io.OutputStream;
 import java.net.URLDecoder;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -35,6 +36,8 @@ final class AniListStore {
     /** Watched but not yet confirmed by AniList. */
     static final String PENDING = "pending.";
     static final String DONE = "done.";
+    /** Watched episodes not synced, to their season ("" if unknown); requeued when the user picks an entry. */
+    static final String UNMATCHED = "unmatched.";
     /** Marked content IDs whose episodes are not known yet, to the time of the mark. */
     static final String MARK = "mark.";
     /** Episode to "mediaId:episode:season". */
@@ -194,7 +197,7 @@ final class AniListStore {
         if (!canonicalSeason.equals(seasonId) && OFF.equals(props.getProperty(CHOICE + seasonId))) {
             props.remove(CHOICE + seasonId);
             props.setProperty(CHOICE + canonicalSeason, OFF);
-            forgetMatches(canonicalSeason);
+            deferUnmatchedAll(forgetMatches(canonicalSeason), canonicalSeason);
             return;
         }
         if (changed) markDirty();
@@ -205,9 +208,22 @@ final class AniListStore {
         Properties props = state();
         for (Map.Entry<String, String> entry : done.entrySet()) {
             props.remove(PENDING + entry.getKey());
+            props.remove(UNMATCHED + entry.getKey());
             props.setProperty(DONE + entry.getKey(), entry.getValue());
         }
         markDirty();
+    }
+
+    synchronized void deferUnmatchedAll(Collection<String> ids, String season) {
+        unmatched.addAll(ids);
+        Properties props = state();
+        boolean connected = props.getProperty(TOKEN) != null;
+        boolean changed = false;
+        for (String id : ids) {
+            if (props.remove(PENDING + id) != null) changed = true;
+            if (connected && !season.equals(props.setProperty(UNMATCHED + id, season))) changed = true;
+        }
+        if (changed) markDirty();
     }
 
     synchronized void dropPending(Collection<String> ids) {
@@ -234,18 +250,44 @@ final class AniListStore {
         markDirty();
     }
 
-    /** Drops the saved matches of a season, so its episodes can sync to another entry. */
-    synchronized void forgetMatches(String season) {
-        if (get(TOKEN) == null) return;
+    /** Drops the saved matches of a season, returning its forgotten DONE episode IDs. */
+    synchronized Set<String> forgetMatches(String season) {
+        if (get(TOKEN) == null) return Collections.emptySet();
         unmatchedSeasons.remove(season);
         state().remove(SUMMARY + season);
+        Set<String> forgotten = new LinkedHashSet<>();
         state().entrySet().removeIf(entry -> {
             String key = (String) entry.getKey();
             String value = (String) entry.getValue();
-            return key.startsWith(MATCH) && value.endsWith(":" + season)
-                    || key.startsWith(DONE) && value.equals(season);
+            if (key.startsWith(MATCH) && value.endsWith(":" + season)) return true;
+            if (key.startsWith(DONE) && value.equals(season)) {
+                forgotten.add(key.substring(DONE.length()));
+                return true;
+            }
+            return false;
         });
         markDirty();
+        return forgotten;
+    }
+
+    /** Drops a season's saved matches and requeues its DONE and UNMATCHED episodes, and those of unknown season. */
+    synchronized void requeueSeason(String season) {
+        if (get(TOKEN) == null) return;
+        Set<String> ids = new LinkedHashSet<>(forgetMatches(season));
+        Properties props = state();
+        for (String id : withPrefix(UNMATCHED)) {
+            String saved = props.getProperty(UNMATCHED + id);
+            if (saved.isEmpty() || saved.equals(season)) ids.add(id);
+        }
+        boolean changed = false;
+        for (String id : ids) {
+            if (props.remove(UNMATCHED + id) != null) changed = true;
+            if (!"".equals(props.getProperty(PENDING + id))) {
+                props.setProperty(PENDING + id, "");
+                changed = true;
+            }
+        }
+        if (changed) markDirty();
     }
 
     synchronized void remove(String key) {
@@ -275,7 +317,8 @@ final class AniListStore {
         // Another account has its own progress.
         if (!user.equals(get(USER))) {
             state().keySet().removeIf(key -> ((String) key).startsWith(DONE)
-                    || ((String) key).startsWith(PENDING) || ((String) key).startsWith(MARK));
+                    || ((String) key).startsWith(PENDING) || ((String) key).startsWith(MARK)
+                    || ((String) key).startsWith(UNMATCHED));
         }
         state().setProperty(TOKEN, token);
         state().setProperty(USER, user);

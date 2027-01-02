@@ -312,7 +312,7 @@ public final class AniListSyncHelper {
 
     // Matching.
 
-    /** Returns "mediaId:episode:season", or null if the episode has no clear match. */
+    /** Returns "mediaId:episode:season", "off:season", or null if the episode has no clear match. */
     private static String findMatch(Object service, String id) throws Exception {
         Object meta = metadata(service, id);
         String season = (String) get(meta, "getSeasonId");
@@ -330,7 +330,7 @@ public final class AniListSyncHelper {
         String canonicalSeason = origSeason != null ? origSeason : season;
         STORE.recordOriginal(season, canonicalSeason);
         season = canonicalSeason;
-        if (OFF.equals(STORE.get(AniListStore.CHOICE + season))) return null;
+        if (OFF.equals(STORE.get(AniListStore.CHOICE + season))) return OFF + ":" + season;
         if (STORE.get(AniListStore.MATCH + id) == null && !STORE.isUnmatchedSeason(season)) {
             if (CHECKED.containsKey(season)) {
                 Exception failure = CHECKED.get(season);
@@ -496,15 +496,16 @@ public final class AniListSyncHelper {
                         target = STORE.canonical(seasonId);
                     }
                 }
-                STORE.forgetMatches(target);
+                // Kept, so they sync if the user later picks an entry.
+                STORE.deferUnmatchedAll(STORE.forgetMatches(target), target);
                 STORE.clearUnmatched();
                 STORE.record(Collections.singletonMap(AniListStore.CHOICE + target, OFF));
                 QUEUE.clearItemBackoffs();
                 return null;
             }
             Season season = originalSeason(seasonId);
-            // Forget first, so a failed lookup cannot leave the old match in use.
-            STORE.forgetMatches(season.id);
+            // Requeue first, so a failed lookup cannot lose forgotten episodes.
+            STORE.requeueSeason(season.id);
             STORE.clearUnmatched();
             if (choice == null) {
                 CLIENT.clearSearches();
@@ -514,6 +515,16 @@ public final class AniListSyncHelper {
             }
             QUEUE.clearItemBackoffs();
             matchSeason(season);
+            Object service = contentService;
+            if (service != null) {
+                WORKER.execute(new Job(true, () -> {
+                    try {
+                        if (STORE.get(AniListStore.TOKEN) != null) sync(service);
+                    } catch (Throwable t) {
+                        Log.w(TAG, "post-choice sync failed", t);
+                    }
+                }));
+            }
             return null;
         });
     }

@@ -55,10 +55,25 @@ object InternalPlayerDispatchTouchFingerprint : Fingerprint(
     ),
 )
 
+object InternalPlayerGetControlsVisibilityVmFingerprint : Fingerprint(
+    definingClass = "Lcom/crunchyroll/player/presentation/playerview/InternalPlayerViewLayout;",
+    name = "getControlsVisibilityViewModel",
+    accessFlags = listOf(AccessFlags.PRIVATE, AccessFlags.FINAL),
+    parameters = listOf(),
+)
+
 object ScreenLockHelperMaskFingerprint : Fingerprint(
     definingClass = "Lid/ikuradachi/onmitsu/extension/crunchyroll/ScreenLockHelper;",
     name = "getOptionsMask",
     accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.STATIC),
     returnType = "I",
     parameters = listOf(),
+)
+
+object ScreenLockHelperSetControlsVisibleFingerprint : Fingerprint(
+    definingClass = "Lid/ikuradachi/onmitsu/extension/crunchyroll/ScreenLockHelper;",
+    name = "setPlayerControlsVisible",
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.STATIC),
+    returnType = "V",
+    parameters = listOf("Landroid/view/ViewGroup;", "Z"),
 )

@@ -4,16 +4,36 @@ import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
 import app.morphe.patcher.patch.booleanOption
 import app.morphe.patcher.patch.bytecodePatch
+import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
 import app.morphe.patcher.util.smali.ExternalLabel
+import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
+import com.android.tools.smali.dexlib2.builder.MutableMethodImplementation
+import com.android.tools.smali.dexlib2.iface.Method
+import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
+import com.android.tools.smali.dexlib2.iface.reference.FieldReference
+import com.android.tools.smali.dexlib2.immutable.ImmutableMethod
+import com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter
+import id.ikuradachi.patches.crunchyroll.player.controls.ControlsVisibilityViewModelConstructorFingerprint
 import id.ikuradachi.patches.crunchyroll.shared.Constants.COMPATIBILITY_CRUNCHYROLL
 import id.ikuradachi.patches.crunchyroll.shared.findFreeLowRegister
 
 private const val SCREEN_LOCK_HELPER_CLASS =
     "Lid/ikuradachi/onmitsu/extension/crunchyroll/ScreenLockHelper;"
+private const val INTERNAL_PLAYER_VIEW_CLASS =
+    "Lcom/crunchyroll/player/presentation/playerview/InternalPlayerViewLayout;"
 private const val FLAG_LOCK_BUTTON = 1
 private const val FLAG_ORIENTATION_LOCK_WHILE_LOCKED = 1 shl 1
 private const val FLAG_ALWAYS_LOCK_ORIENTATION = 1 shl 2
+
+private fun hasInvokeInterface(method: Method): Boolean =
+    method.implementation?.instructions?.any { it.opcode == Opcode.INVOKE_INTERFACE } == true
+
+private fun hasFieldSget(method: Method, fieldName: String): Boolean =
+    method.implementation?.instructions?.any { instr ->
+        instr.opcode == Opcode.SGET_OBJECT &&
+            ((instr as? ReferenceInstruction)?.reference as? FieldReference)?.name == fieldName
+    } == true
 
 @Suppress("unused")
 val screenLockPatch = bytecodePatch(
@@ -136,6 +156,76 @@ val screenLockPatch = bytecodePatch(
                     return v0
                 """.trimIndent(),
                 ExternalLabel("dispatch_normal", firstInstr),
+            )
+
+            // Wire ScreenLockHelper.setPlayerControlsVisible to ControlsVisibilityViewModel hide/show.
+            val getVmMatch = InternalPlayerGetControlsVisibilityVmFingerprint.matchAll(1..1).single()
+            val getVmMethod = getVmMatch.originalMethod
+            val vmClassDef = ControlsVisibilityViewModelConstructorFingerprint.matchAll(1..1).single().originalClassDef
+            check(vmClassDef.type == getVmMethod.returnType) {
+                "ControlsVisibilityViewModel type mismatch: ${vmClassDef.type} != ${getVmMethod.returnType}"
+            }
+
+            val candidates = vmClassDef.methods.filter { m ->
+                m.accessFlags and AccessFlags.PUBLIC.value != 0 &&
+                    m.accessFlags and AccessFlags.FINAL.value != 0 &&
+                    m.returnType == "V" &&
+                    m.parameterTypes.isEmpty() &&
+                    m.implementation != null
+            }
+            val hideMethod = candidates.single { hasInvokeInterface(it) && hasFieldSget(it, "HIDDEN") }
+            val showMethod = candidates.single {
+                hasInvokeInterface(it) && hasFieldSget(it, "SHOWN") && !hasFieldSget(it, "FORCE_SHOWN")
+            }
+
+            val helperName = "onmitsuSetControlsVisible"
+            check(dispatchMatch.classDef.methods.none { it.name == helperName }) {
+                "$helperName already exists on $INTERNAL_PLAYER_VIEW_CLASS"
+            }
+            val helperMethod = MutableMethod(
+                ImmutableMethod(
+                    dispatchMatch.classDef.type,
+                    helperName,
+                    listOf(ImmutableMethodParameter("Z", emptySet(), null)),
+                    "V",
+                    AccessFlags.PUBLIC.value or AccessFlags.FINAL.value,
+                    emptySet(),
+                    emptySet(),
+                    MutableMethodImplementation(3),
+                ),
+            )
+            helperMethod.addInstructions(
+                0,
+                """
+                    invoke-direct {p0}, ${getVmMethod.definingClass}->${getVmMethod.name}()${getVmMethod.returnType}
+                    move-result-object v0
+                    if-eqz v0, :done
+                    if-eqz p1, :hide
+                    invoke-virtual {v0}, ${vmClassDef.type}->${showMethod.name}()V
+                    return-void
+                    :hide
+                    invoke-virtual {v0}, ${vmClassDef.type}->${hideMethod.name}()V
+                    :done
+                    return-void
+                """.trimIndent(),
+            )
+            dispatchMatch.classDef.methods.add(helperMethod)
+
+            val setVisibleMethod = ScreenLockHelperSetControlsVisibleFingerprint.matchAll(1..1).single().method
+            val setVisibleRegs = setVisibleMethod.implementation!!.registerCount
+            check(setVisibleRegs in 3..16) {
+                "Unexpected register count in ScreenLockHelper.setPlayerControlsVisible: $setVisibleRegs"
+            }
+            setVisibleMethod.addInstructions(
+                0,
+                """
+                    instance-of v0, p0, $INTERNAL_PLAYER_VIEW_CLASS
+                    if-eqz v0, :done
+                    check-cast p0, $INTERNAL_PLAYER_VIEW_CLASS
+                    invoke-virtual {p0, p1}, $INTERNAL_PLAYER_VIEW_CLASS->$helperName(Z)V
+                    :done
+                    return-void
+                """.trimIndent(),
             )
         }
     }

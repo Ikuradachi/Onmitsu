@@ -23,8 +23,6 @@ import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 import java.util.Map;
 import java.util.WeakHashMap;
 
@@ -46,11 +44,6 @@ public final class ScreenLockHelper {
     private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
     private static final Map<ViewGroup, LockState> LOCK_STATES = new WeakHashMap<>();
     private static volatile boolean anyPlayerLocked = false;
-    private static volatile Class<?> cachedVisibilityRootClass;
-    private static volatile Field cachedPresenterField;
-    private static volatile Field cachedVmField;
-    private static volatile Method cachedV3Method;
-    private static volatile Method cachedT3Method;
 
     private ScreenLockHelper() {
     }
@@ -224,7 +217,7 @@ public final class ScreenLockHelper {
         }
 
         if (locked) {
-            hidePlayerControls(playerRoot);
+            setPlayerControlsVisible(playerRoot, false);
             ensureUnlockPill(playerRoot, state);
             showUnlockPillTemporarily(state);
         } else {
@@ -235,7 +228,7 @@ public final class ScreenLockHelper {
                 state.unlockPill.animate().cancel();
                 state.unlockPill.setVisibility(View.GONE);
             }
-            showPlayerControls(playerRoot);
+            setPlayerControlsVisible(playerRoot, true);
         }
     }
 
@@ -355,69 +348,13 @@ public final class ScreenLockHelper {
                 && y <= (view.getBottom() + slop);
     }
 
-    private static void hidePlayerControls(ViewGroup playerRoot) {
-        if (invokeVisibilityPresenter(playerRoot, "V3")) {
-            return;
+    /**
+     * Patched at build time by ScreenLockPatch to call ControlsVisibilityViewModel show/hide.
+     */
+    public static void setPlayerControlsVisible(ViewGroup playerRoot, boolean visible) {
+        if (playerRoot != null && playerRoot.getVisibility() == View.VISIBLE && visible) {
+            playerRoot.postInvalidate();
         }
-        try {
-            playerRoot.getClass().getMethod("hideControls").invoke(playerRoot);
-        } catch (Exception ignored) {
-        }
-    }
-
-    private static void showPlayerControls(ViewGroup playerRoot) {
-        if (invokeVisibilityPresenter(playerRoot, "T3")) {
-            return;
-        }
-        try {
-            playerRoot.getClass().getMethod("showControls").invoke(playerRoot);
-        } catch (Exception ignored) {
-        }
-    }
-
-    private static boolean invokeVisibilityPresenter(ViewGroup playerRoot, String vmMethodName) {
-        try {
-            if (cachedVisibilityRootClass == playerRoot.getClass()
-                    && cachedPresenterField != null
-                    && cachedVmField != null
-                    && cachedV3Method != null
-                    && cachedT3Method != null) {
-                Object presenter = cachedPresenterField.get(playerRoot);
-                if (presenter != null) {
-                    Object vm = cachedVmField.get(presenter);
-                    if (vm != null) {
-                        (vmMethodName.equals("V3") ? cachedV3Method : cachedT3Method).invoke(vm);
-                        return true;
-                    }
-                }
-            }
-            for (Field f : playerRoot.getClass().getDeclaredFields()) {
-                f.setAccessible(true);
-                Object presenter = f.get(playerRoot);
-                if (presenter == null) continue;
-                for (Field pf : presenter.getClass().getDeclaredFields()) {
-                    pf.setAccessible(true);
-                    Object vm = pf.get(presenter);
-                    if (vm == null) continue;
-                    try {
-                        Method v3 = vm.getClass().getMethod("V3");
-                        Method t3 = vm.getClass().getMethod("T3");
-                        if (v3.getReturnType() == void.class && t3.getReturnType() == void.class) {
-                            cachedPresenterField = f;
-                            cachedVmField = pf;
-                            cachedV3Method = v3;
-                            cachedT3Method = t3;
-                            cachedVisibilityRootClass = playerRoot.getClass();
-                            (vmMethodName.equals("V3") ? v3 : t3).invoke(vm);
-                            return true;
-                        }
-                    } catch (NoSuchMethodException ignored) {
-                    }
-                }
-            }
-        } catch (Exception ignored) {
-        }
-        return false;
     }
 
     private static ViewGroup findToolbarRow(ViewGroup toolbar) {

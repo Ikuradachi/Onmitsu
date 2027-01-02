@@ -270,6 +270,43 @@ public class AniListStoreTest {
     }
 
     @Test
+    public void requeueSeasonRestoresDoneAndDeferredUnmatchedAndSwitchClearsUnmatched() throws Exception {
+        File file = new File(tmp.getRoot(), "requeue.properties");
+        AniListStore store = newStore(file, new AtomicInteger(), new AtomicLong(1_000L));
+        store.connect("tok", "alice");
+
+        Map<String, String> data = new HashMap<>();
+        data.put(AniListStore.DONE + "ep1", "s1");
+        data.put(AniListStore.DONE + "ep2", "s2");
+        data.put(AniListStore.PENDING + "ep_unmatched", "");
+        store.record(data);
+
+        store.deferUnmatchedAll(Arrays.asList("ep_unmatched"), "");
+        assertNull(store.get(AniListStore.PENDING + "ep_unmatched"));
+        assertEquals("", store.get(AniListStore.UNMATCHED + "ep_unmatched"));
+        assertTrue(store.isUnmatched("ep_unmatched"));
+
+        AniListStore reloaded = newStore(file, new AtomicInteger(), new AtomicLong(2_000L));
+        assertEquals("", reloaded.get(AniListStore.UNMATCHED + "ep_unmatched"));
+
+        // forgetMatches alone does not requeue.
+        reloaded.forgetMatches("s2");
+        assertNull(reloaded.get(AniListStore.PENDING + "ep2"));
+
+        // requeueSeason restores s1's DONE and persisted UNMATCHED entries.
+        reloaded.requeueSeason("s1");
+        assertNull(reloaded.get(AniListStore.DONE + "ep1"));
+        assertNull(reloaded.get(AniListStore.UNMATCHED + "ep_unmatched"));
+        assertEquals("", reloaded.get(AniListStore.PENDING + "ep1"));
+        assertEquals("", reloaded.get(AniListStore.PENDING + "ep_unmatched"));
+
+        // Switching accounts clears UNMATCHED keys.
+        reloaded.deferUnmatchedAll(Arrays.asList("ep_old"), "");
+        reloaded.connect("tok2", "bob");
+        assertNull(reloaded.get(AniListStore.UNMATCHED + "ep_old"));
+    }
+
+    @Test
     public void describeAndCurrentEntriesHandleMultiIdSummary() throws Exception {
         File file = new File(tmp.getRoot(), "state.properties");
         AniListStore store = newStore(file, new AtomicInteger(), new AtomicLong(1_000L));
@@ -296,9 +333,12 @@ public class AniListStoreTest {
         setup.put(AniListStore.CHOICE + "dubS1", AniListStore.OFF);
         setup.put(AniListStore.SUMMARY + "subS1", "100:12:12");
         setup.put(AniListStore.MATCH + "subEp1", "100:1:subS1");
+        setup.put(AniListStore.DONE + "subEp1", "subS1");
         store.record(setup);
 
         store.recordOriginal("dubS1", "subS1");
+        assertNull(store.get(AniListStore.DONE + "subEp1"));
+        assertEquals("subS1", store.get(AniListStore.UNMATCHED + "subEp1"));
         assertTrue(store.isOff("dubS1"));
         assertTrue(store.isOff("subS1"));
         assertEquals(AniListStore.OFF, store.get(AniListStore.CHOICE + "subS1"));
