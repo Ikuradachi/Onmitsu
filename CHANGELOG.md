@@ -1,3 +1,14 @@
+## [1.5.0-dev.1](https://github.com/Ikuradachi/Onmitsu/compare/v1.4.0...v1.5.0-dev.1) (2027-01-02)
+
+### ✨ New Features
+
+* **crunchyroll:** add next episode thumbnail spoiler blur patch ([8ff0b5e](https://github.com/Ikuradachi/Onmitsu/commit/8ff0b5e5e31ccfd5beeb08bf14578b9081976a71))
+* **crunchyroll:** blur show episode list thumbnails and check watched status ([55c4082](https://github.com/Ikuradachi/Onmitsu/commit/55c40820e72bf49ee2f0f8d78b1d6323f301f461))
+
+### 🐛 Bug Fixes
+
+* **crunchyroll:** drop auto-skip hook from Android XR player ([794bd50](https://github.com/Ikuradachi/Onmitsu/commit/794bd503e7b533b8b61ba9db7ba2f3ac9f0fe4e2))
+
 ## [1.4.0](https://github.com/Ikuradachi/Onmitsu/compare/v1.3.0...v1.4.0) (2026-12-29)
 
 ### ✨ New Features

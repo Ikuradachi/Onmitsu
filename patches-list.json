@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file.",
-  "version": "1.4.0",
+  "version": "1.5.0-dev.1",
   "patches": [
     {
       "name": "1080p download quality",
@@ -350,6 +350,63 @@
           "key": "skipPromo",
           "title": "Auto-skip promos",
           "description": "Automatically skip promotional segments.",
+          "required": false,
+          "type": "kotlin.Boolean",
+          "default": true,
+          "values": null
+        }
+      ]
+    },
+    {
+      "name": "Blur next episode thumbnail",
+      "description": "Blurs episode thumbnail cards on the watch screen and show episode lists to avoid spoilers.",
+      "default": true,
+      "category": "UI",
+      "compatiblePackages": [
+        {
+          "packageName": "com.crunchyroll.crunchyroid",
+          "name": "Crunchyroll",
+          "description": null,
+          "apkFileType": "APKM_REQUIRED",
+          "appIconColor": null,
+          "signatures": [
+            "1c2dbdd136487d30a37ee0ee380e615e8a2341c0f2ac91165199e54b744c7ec7"
+          ],
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "3.132.2",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 26,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": [
+        {
+          "key": "blurRadiusDp",
+          "title": "Blur radius (dp)",
+          "description": "Gaussian blur radius in dp applied to episode thumbnails (1-40).",
+          "required": false,
+          "type": "kotlin.Int",
+          "default": 16,
+          "values": null
+        },
+        {
+          "key": "unwatchedOnly",
+          "title": "Only blur unwatched episodes",
+          "description": "Skips blurring already-watched episodes and non-episode movie cards.",
+          "required": false,
+          "type": "kotlin.Boolean",
+          "default": true,
+          "values": null
+        },
+        {
+          "key": "blurEpisodeList",
+          "title": "Blur show episode list",
+          "description": "Also blurs episode thumbnails in show and season episode lists.",
           "required": false,
           "type": "kotlin.Boolean",
           "default": true,
