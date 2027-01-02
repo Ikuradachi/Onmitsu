@@ -57,18 +57,6 @@ object SkipSegmentViewModelConstructorFingerprint : Fingerprint(
     ),
 )
 
-object FloatingPlayerControllerConstructorFingerprint : Fingerprint(
-    name = "<init>",
-    returnType = "V",
-    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.CONSTRUCTOR),
-    parameters = listOf("L", "L", "L", "L", "L", "L"),
-    filters = listOf(
-        string("xrPlayer"),
-        string("playbackStateFactory"),
-        string("settingsInteractor"),
-    ),
-)
-
 private val ON_SKIP_SEGMENT_CLICK_FILTERS = listOf(
     opcode(Opcode.IGET_OBJECT),
     methodCall(name = "getState", location = InstructionLocation.MatchAfterImmediately()),
@@ -85,15 +73,6 @@ private val ON_SKIP_SEGMENT_CLICK_FILTERS = listOf(
 
 object SkipSegmentOnClickFingerprint : Fingerprint(
     classFingerprint = SkipSegmentViewModelConstructorFingerprint,
-    name = "onSkipSegmentClick",
-    returnType = "V",
-    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
-    parameters = emptyList(),
-    filters = ON_SKIP_SEGMENT_CLICK_FILTERS,
-)
-
-object FloatingPlayerOnClickFingerprint : Fingerprint(
-    classFingerprint = FloatingPlayerControllerConstructorFingerprint,
     name = "onSkipSegmentClick",
     returnType = "V",
     accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),

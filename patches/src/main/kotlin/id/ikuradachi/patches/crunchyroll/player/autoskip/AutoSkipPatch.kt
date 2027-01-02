@@ -123,11 +123,6 @@ val autoSkipPatch = bytecodePatch(
             onClickFingerprint = SkipSegmentOnClickFingerprint,
             ctx = ctx,
         )
-        patchFlowMapEmitter(
-            viewModelName = "FloatingPlayerPlaybackController",
-            onClickFingerprint = FloatingPlayerOnClickFingerprint,
-            ctx = ctx,
-        )
     }
 }
 
