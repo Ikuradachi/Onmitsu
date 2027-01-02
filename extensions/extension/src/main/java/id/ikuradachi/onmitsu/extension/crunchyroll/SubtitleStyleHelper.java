@@ -856,11 +856,10 @@ public final class SubtitleStyleHelper {
                 if ((c1 == 'f' || c1 == 'F') && (c2 == 's' || c2 == 'S')) {
                     int numStart = i + 3;
                     int scan = numStart;
-                    char signChar = '\0';
                     char next = text.charAt(scan);
+                    // Signed \fs+N / \fs-N are relative in libass and already apply to the scaled base size.
                     if (next == '+' || next == '-') {
-                        signChar = next;
-                        scan++;
+                        continue;
                     }
                     int digitsStart = scan;
                     boolean hasDot = false;
@@ -882,9 +881,6 @@ public final class SubtitleStyleHelper {
                                 sb = new StringBuilder(len + 16);
                             }
                             sb.append(text, copiedUpTo, numStart);
-                            if (signChar != '\0') {
-                                sb.append(signChar);
-                            }
                             sb.append(formatAssNumber(val * fontScale));
                             copiedUpTo = scan;
                             i = scan - 1;

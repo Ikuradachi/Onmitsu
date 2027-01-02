@@ -134,7 +134,7 @@ val remainingTimePatch = bytecodePatch(
             "Registers out of range in n10.j.w5: p0=v$p0Reg, p1=v$p1Reg, view=v$viewReg, fmt=v$formatterReg, text=v$textReg"
         }
         val scratchReg = findFreeLowRegister(
-            instructions = instructions,
+            implementation = updateImpl,
             fromIndex = formatInvokeIdx + 2,
             localRegisterLimit = p0Reg,
             protectedRegs = setOf(viewReg, formatterReg, textReg),

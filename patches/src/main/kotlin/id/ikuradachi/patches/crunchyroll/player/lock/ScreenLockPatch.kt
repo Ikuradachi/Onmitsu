@@ -109,7 +109,7 @@ val screenLockPatch = bytecodePatch(
             } ?: error("Missing post-branch INVOKE_INTERFACE in u10.i0.onConfigurationChanged")
 
             val postRotationInstr = instructions[postRotationInvokeIdx]
-            val scratchReg = findFreeLowRegister(instructions, firstIfNezIdx, configImpl.registerCount - 2)
+            val scratchReg = findFreeLowRegister(configImpl, firstIfNezIdx, configImpl.registerCount - 2)
             configMethod.addInstructionsWithLabels(
                 firstIfNezIdx,
                 """

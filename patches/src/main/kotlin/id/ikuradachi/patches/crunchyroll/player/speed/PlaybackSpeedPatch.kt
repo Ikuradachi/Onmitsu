@@ -6,8 +6,11 @@ import app.morphe.patcher.patch.bytecodePatch
 import app.morphe.patcher.patch.stringOption
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
+import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.WideLiteralInstruction
+import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import id.ikuradachi.patches.crunchyroll.shared.Constants.COMPATIBILITY_CRUNCHYROLL
 
 @Suppress("unused")
@@ -118,14 +121,34 @@ val playbackSpeedPatch = bytecodePatch(
             "Failed to locate speed list IPUT_OBJECT after filled-new-array in PlayerSettingsViewModel.<init>"
         }
 
-        // Inject after the iput-object: call SpeedHelper to replace the list
-        // p0 = this (PlayerSettingsViewModelImpl)
-        val p0Reg = impl.registerCount - (method.parameterTypes.size + 1)
-        val helperCall = if (p0Reg in 0..15) {
-            "invoke-static {p0}, Lid/ikuradachi/onmitsu/extension/crunchyroll/SpeedHelper;->replaceSpeedList(Ljava/lang/Object;)V"
-        } else {
-            "invoke-static/range {p0 .. p0}, Lid/ikuradachi/onmitsu/extension/crunchyroll/SpeedHelper;->replaceSpeedList(Ljava/lang/Object;)V"
+        // Replace the List argument passed to LiveData.<init>(Object) with SpeedHelper.buildSpeeds().
+        val initIndex = (filledArrayIndex until iputIndex).firstOrNull { i ->
+            val instr = instructions[i]
+            if (instr.opcode != Opcode.INVOKE_DIRECT && instr.opcode != Opcode.INVOKE_DIRECT_RANGE) {
+                return@firstOrNull false
+            }
+            val ref = (instr as ReferenceInstruction).reference as? MethodReference ?: return@firstOrNull false
+            ref.name == "<init>" && ref.parameterTypes.size == 1 && ref.parameterTypes[0] == "Ljava/lang/Object;"
+        } ?: error("Failed to locate LiveData.<init>(Object) before IPUT_OBJECT in PlayerSettingsViewModel.<init>")
+
+        val initInstr = instructions[initIndex]
+        check(initInstr.location.labels.isEmpty()) {
+            "Unexpected branch label at LiveData.<init> in PlayerSettingsViewModel.<init>"
         }
-        method.addInstructions(iputIndex + 1, helperCall)
+        val listReg = when {
+            initInstr is FiveRegisterInstruction && initInstr.registerCount == 2 -> initInstr.registerD
+            initInstr is RegisterRangeInstruction && initInstr.registerCount == 2 -> initInstr.startRegister + 1
+            else -> error("Unexpected LiveData.<init> instruction format: ${initInstr.opcode}")
+        }
+        check(listReg in 0..255) {
+            "LiveData list register out of range in PlayerSettingsViewModel.<init>: v$listReg"
+        }
+        method.addInstructions(
+            initIndex,
+            """
+                invoke-static {}, Lid/ikuradachi/onmitsu/extension/crunchyroll/SpeedHelper;->buildSpeeds()Ljava/util/List;
+                move-result-object v$listReg
+            """.trimIndent(),
+        )
     }
 }

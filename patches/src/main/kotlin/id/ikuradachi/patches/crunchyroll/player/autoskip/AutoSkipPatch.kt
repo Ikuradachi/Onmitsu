@@ -262,7 +262,7 @@ private fun BytecodePatchContext.patchFlowMapEmitter(
     }
 
     val (scratchA, scratchB) = findFreeScratchPair(
-        instructions = instructions,
+        implementation = implementation,
         fromIndex = moveObjectIndex,
         registerCount = implementation.registerCount,
         protectedRegs = setOf(vmReg, matchReg, posReg, posReg + 1, resultReg, suspendReg),

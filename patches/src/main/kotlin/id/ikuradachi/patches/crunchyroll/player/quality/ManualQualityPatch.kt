@@ -400,7 +400,7 @@ private fun BytecodePatchContext.patchOnTracksChanged(ctx: QualityDiscovery) {
     ) {
         "Unexpected registers in onTracksChanged: selector=$selectorReg tracks=$tracksReg state=$stateReg const=$constThreeReg"
     }
-    val liveAfter = computeLiveInRegisters(instructions, listResultIndex + 1)
+    val liveAfter = computeLiveInRegisters(implementation, listResultIndex + 1)
     val preservedConstants = linkedMapOf<Int, Int>()
     for (i in startIndex..listResultIndex) {
         val instr = instructions[i]
@@ -437,7 +437,7 @@ private fun BytecodePatchContext.patchOnTracksChanged(ctx: QualityDiscovery) {
     }
 
     val scratchReg = findFreeLowRegister(
-        instructions = instructions,
+        implementation = implementation,
         fromIndex = listResultIndex + 1,
         localRegisterLimit = implementation.registerCount,
         protectedRegs = setOf(selectorReg, tracksReg, stateReg, constThreeReg, listReg),
@@ -565,7 +565,7 @@ private fun BytecodePatchContext.patchQualityApply(ctx: QualityDiscovery) {
     }
 
     val scratchB = findFreeLowRegister(
-        instructions = instructions,
+        implementation = implementation,
         fromIndex = mCheckIndex + 1,
         localRegisterLimit = implementation.registerCount,
         protectedRegs = setOf(selectorReg, stateReg, scratchA, selectedReg),
@@ -784,7 +784,7 @@ private fun patchComposeTitleSite(
         )
     } else {
         val scratchReg = findFreeLowRegister(
-            instructions = instructions,
+            implementation = implementation,
             fromIndex = callIdx,
             localRegisterLimit = implementation.registerCount,
             protectedRegs = setOf(resReg, composerReg, resultReg),

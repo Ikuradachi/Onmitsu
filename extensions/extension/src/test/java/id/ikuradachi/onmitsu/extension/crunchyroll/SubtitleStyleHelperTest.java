@@ -48,4 +48,22 @@ public class SubtitleStyleHelperTest {
         assertTrue(out.contains("{\\fs34}Normal\n"));
         assertTrue(out.contains("{\\pos(320,100)\\fs40}Sign\n"));
     }
+
+    @Test
+    public void leavesRelativeSignedInlineFsTagsUnchanged() {
+        String script = ""
+                + "[Script Info]\n"
+                + "PlayResY: 720\n"
+                + "[V4+ Styles]\n"
+                + "Format: Name, Fontname, Fontsize, PrimaryColour, OutlineColour, Outline, Shadow, Alignment, MarginV\n"
+                + "Style: Default,Arial,40,&H00FFFFFF,&H00000000,2,1,2,20\n"
+                + "[Events]\n"
+                + "Format: Layer, Start, End, Style, MarginV, Text\n"
+                + "Dialogue: 0,0:00:01.00,0:00:03.00,Default,0,{\\fs+10}Big {\\fs-5}Small {\\fs40}Abs\n";
+
+        String out = SubtitleStyleHelper.rewriteAssScript(
+                script, 0.85f, true, 0, -1f, -1f, "", "");
+
+        assertTrue(out.contains("{\\fs+10}Big {\\fs-5}Small {\\fs34}Abs\n"));
+    }
 }
