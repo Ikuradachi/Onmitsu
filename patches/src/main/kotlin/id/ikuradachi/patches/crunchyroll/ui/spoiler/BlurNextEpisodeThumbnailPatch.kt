@@ -17,7 +17,7 @@ private const val SPOILER_BLUR_HELPER_CLASS =
 @Suppress("unused")
 val blurNextEpisodeThumbnailPatch = bytecodePatch(
     name = "Blur next episode thumbnail",
-    description = "Blurs the Next Episode thumbnail card on the watch screen to avoid spoilers.",
+    description = "Blurs episode thumbnail cards on the watch screen and show episode lists to avoid spoilers.",
     default = true,
 ) {
     compatibleWith(COMPATIBILITY_CRUNCHYROLL)
@@ -28,7 +28,7 @@ val blurNextEpisodeThumbnailPatch = bytecodePatch(
         key = "blurRadiusDp",
         default = 16,
         title = "Blur radius (dp)",
-        description = "Gaussian blur radius in dp applied to the Next Episode thumbnail (1-40).",
+        description = "Gaussian blur radius in dp applied to episode thumbnails (1-40).",
         validator = { it != null && it in 1..40 },
     )
 
@@ -39,10 +39,18 @@ val blurNextEpisodeThumbnailPatch = bytecodePatch(
         description = "Skips blurring already-watched episodes and non-episode movie cards.",
     )
 
+    val blurEpisodeList = booleanOption(
+        key = "blurEpisodeList",
+        default = true,
+        title = "Blur show episode list",
+        description = "Also blurs episode thumbnails in show and season episode lists.",
+    )
+
     execute {
         val radiusDp = requireNotNull(blurRadiusDp.value?.takeIf { it in 1..40 }) {
             "Blur radius must be between 1 and 40 dp"
         }
+        val onlyUnwatched = unwatchedOnly.value == true
 
         // 1. Set configured blur radius in SpoilerBlurHelper.getBlurRadiusDp().
         SpoilerBlurRadiusDpFingerprint.matchAll(1..1).single().method.addInstructions(
@@ -52,6 +60,79 @@ val blurNextEpisodeThumbnailPatch = bytecodePatch(
                 return v0
             """.trimIndent(),
         )
+
+        val watchedStatusType: String?
+        val statusBaseType: String?
+        if (onlyUnwatched) {
+            val watchedStatusClass = AssetStatusWatchedClinitFingerprint.matchAll(1..1).single().originalClassDef
+            watchedStatusType = watchedStatusClass.type
+            statusBaseType = requireNotNull(watchedStatusClass.superclass) {
+                "AssetStatusUiModel.Watched is missing superclass"
+            }
+        } else {
+            watchedStatusType = null
+            statusBaseType = null
+        }
+
+        fun buildApplyBlurSmali(loadThumbnailIntoV0: String, assetModelType: String): String {
+            if (!onlyUnwatched) {
+                return """
+                    $loadThumbnailIntoV0
+                    const/4 v1, 0x1
+                    invoke-static {v0, v1}, $SPOILER_BLUR_HELPER_CLASS->applyBlur(Landroid/widget/ImageView;Z)V
+                """.trimIndent()
+            }
+
+            val assetModelClass = Fingerprint(
+                definingClass = assetModelType,
+                name = "toString",
+                returnType = "Ljava/lang/String;",
+                parameters = listOf(),
+            ).matchAll(1..1).single().originalClassDef
+
+            val playableAssetField = assetModelClass.instanceFields.single {
+                it.type == "Lcom/ellation/crunchyroll/model/PlayableAsset;"
+            }
+            val statusField = assetModelClass.instanceFields.single {
+                it.type == statusBaseType
+            }
+            val playheadsMapField = assetModelClass.instanceFields.single {
+                it.type == "Ljava/util/Map;"
+            }
+            val playableAssetRef =
+                "${playableAssetField.definingClass}->${playableAssetField.name}:${playableAssetField.type}"
+            val statusRef =
+                "${statusField.definingClass}->${statusField.name}:${statusField.type}"
+            val playheadsMapRef =
+                "${playheadsMapField.definingClass}->${playheadsMapField.name}:${playheadsMapField.type}"
+
+            return """
+                $loadThumbnailIntoV0
+                const/4 v1, 0x0
+                iget-object v2, p2, $playableAssetRef
+                instance-of v3, v2, Lcom/ellation/crunchyroll/model/Episode;
+                if-eqz v3, :apply_blur
+                iget-object v3, p2, $statusRef
+                instance-of v3, v3, $watchedStatusType
+                if-nez v3, :apply_blur
+                const/4 v1, 0x1
+                iget-object v3, p2, $playheadsMapRef
+                if-eqz v3, :apply_blur
+                invoke-virtual {v2}, Lcom/ellation/crunchyroll/model/PlayableAsset;->getId()Ljava/lang/String;
+                move-result-object v2
+                invoke-interface {v3, v2}, Ljava/util/Map;->get(Ljava/lang/Object;)Ljava/lang/Object;
+                move-result-object v2
+                instance-of v3, v2, Lcom/ellation/crunchyroll/api/etp/content/model/Playhead;
+                if-eqz v3, :apply_blur
+                check-cast v2, Lcom/ellation/crunchyroll/api/etp/content/model/Playhead;
+                invoke-virtual {v2}, Lcom/ellation/crunchyroll/api/etp/content/model/Playhead;->isCompleted()Z
+                move-result v2
+                if-eqz v2, :apply_blur
+                const/4 v1, 0x0
+                :apply_blur
+                invoke-static {v0, v1}, $SPOILER_BLUR_HELPER_CLASS->applyBlur(Landroid/widget/ImageView;Z)V
+            """.trimIndent()
+        }
 
         // 2. Resolve view-binding and thumbnail ImageView fields from PlayableAssetCardView.r1(List).
         val thumbMatch = PlayableAssetCardBindThumbnailsFingerprint.matchAll(1..1).single()
@@ -99,67 +180,61 @@ val blurNextEpisodeThumbnailPatch = bytecodePatch(
 
         val bindingRef = "${bindingFieldRef.definingClass}->${bindingFieldRef.name}:${bindingFieldRef.type}"
         val thumbnailRef = "${thumbnailFieldRef.definingClass}->${thumbnailFieldRef.name}:${thumbnailFieldRef.type}"
+        val watchCardAssetModelType = bindMatch.originalMethod.parameterTypes[1].toString()
 
-        if (unwatchedOnly.value == true) {
-            val assetModelType = bindMatch.originalMethod.parameterTypes[1].toString()
-            val assetModelClass = Fingerprint(
-                definingClass = assetModelType,
-                name = "toString",
-                returnType = "Ljava/lang/String;",
-                parameters = listOf(),
-            ).matchAll(1..1).single().originalClassDef
+        bindMatch.method.addInstructions(
+            insertIdx,
+            buildApplyBlurSmali(
+                loadThumbnailIntoV0 = "iget-object v0, p0, $bindingRef\niget-object v0, v0, $thumbnailRef",
+                assetModelType = watchCardAssetModelType,
+            ),
+        )
 
-            val playableAssetField = assetModelClass.instanceFields.single {
-                it.type == "Lcom/ellation/crunchyroll/model/PlayableAsset;"
+        // 4. Optional: Apply blur state in Show Page PlayableAssetItemView.Ua(listener, assetUiModel).
+        if (blurEpisodeList.value == true) {
+            val showBindMatch = ShowPageAssetCardBindAssetFingerprint.matchAll(1..1).single()
+            val showBindImpl = requireNotNull(showBindMatch.method.implementation) {
+                "Missing implementation for PlayableAssetItemView bind method"
             }
-            val playheadsMapField = assetModelClass.instanceFields.single {
-                it.type == "Ljava/util/Map;"
+            check(showBindImpl.registerCount >= 7) {
+                "Unexpected register count in PlayableAssetItemView bind method: ${showBindImpl.registerCount}"
             }
-            val playableAssetRef =
-                "${playableAssetField.definingClass}->${playableAssetField.name}:${playableAssetField.type}"
-            val playheadsMapRef =
-                "${playheadsMapField.definingClass}->${playheadsMapField.name}:${playheadsMapField.type}"
+            val showP0Reg = showBindImpl.registerCount - 3
+            val showP2Reg = showBindImpl.registerCount - 1
+            check(showP0Reg in 0..15 && showP2Reg in 0..15) {
+                "Parameter registers out of range in PlayableAssetItemView bind method: p0=v$showP0Reg, p2=v$showP2Reg"
+            }
 
-            bindMatch.method.addInstructions(
-                insertIdx,
-                """
-                    iget-object v0, p0, $bindingRef
-                    iget-object v0, v0, $thumbnailRef
-                    const/4 v1, 0x0
-                    iget-object v2, p2, $playableAssetRef
-                    instance-of v3, v2, Lcom/ellation/crunchyroll/model/Episode;
-                    if-eqz v3, :apply_blur
-                    const/4 v1, 0x1
-                    iget-object v3, p2, $playheadsMapRef
-                    if-eqz v3, :apply_blur
-                    invoke-virtual {v2}, Lcom/ellation/crunchyroll/model/PlayableAsset;->getId()Ljava/lang/String;
-                    move-result-object v2
-                    invoke-interface {v3, v2}, Ljava/util/Map;->get(Ljava/lang/Object;)Ljava/lang/Object;
-                    move-result-object v2
-                    instance-of v3, v2, Lcom/ellation/crunchyroll/api/etp/content/model/Playhead;
-                    if-eqz v3, :apply_blur
-                    check-cast v2, Lcom/ellation/crunchyroll/api/etp/content/model/Playhead;
-                    invoke-virtual {v2}, Lcom/ellation/crunchyroll/api/etp/content/model/Playhead;->isCompleted()Z
-                    move-result v2
-                    if-eqz v2, :apply_blur
-                    const/4 v1, 0x0
-                    :apply_blur
-                    invoke-static {v0, v1}, $SPOILER_BLUR_HELPER_CLASS->applyBlur(Landroid/widget/ImageView;Z)V
-                """.trimIndent(),
-            )
-        } else {
-            bindMatch.method.addInstructions(
-                insertIdx,
-                """
-                    iget-object v0, p0, $bindingRef
-                    iget-object v0, v0, $thumbnailRef
-                    const/4 v1, 0x1
-                    invoke-static {v0, v1}, $SPOILER_BLUR_HELPER_CLASS->applyBlur(Landroid/widget/ImageView;Z)V
-                """.trimIndent(),
+            val showInstructions = showBindImpl.instructions
+            val showInsertIdx = showBindMatch.instructionMatches[0].index + 2
+            check(showInsertIdx < showInstructions.size && showInstructions[showInsertIdx - 1].opcode == Opcode.INVOKE_STATIC) {
+                "Unexpected instruction layout after listener null-check in PlayableAssetItemView bind method"
+            }
+            check(showInstructions[showInsertIdx].location.labels.isEmpty()) {
+                "Unexpected branch labels at injection point in PlayableAssetItemView bind method"
+            }
+
+            val showCardClass = showBindMatch.originalClassDef
+            val hasGetThumbnail = showCardClass.directMethods.any {
+                it.name == "getThumbnail" &&
+                    it.returnType == "Landroid/widget/ImageView;" &&
+                    it.parameterTypes.isEmpty()
+            }
+            check(hasGetThumbnail) {
+                "Expected private getThumbnail()ImageView in ${showCardClass.type}"
+            }
+
+            val showAssetModelType = showBindMatch.originalMethod.parameterTypes[1].toString()
+            showBindMatch.method.addInstructions(
+                showInsertIdx,
+                buildApplyBlurSmali(
+                    loadThumbnailIntoV0 = "invoke-direct {p0}, ${showCardClass.type}->getThumbnail()Landroid/widget/ImageView;\nmove-result-object v0",
+                    assetModelType = showAssetModelType,
+                ),
             )
         }
 
-        // 4. API 26-30 software blur fallback in CardDrawableImageViewTarget.onResourceReady.
+        // 5. API 26-30 software blur fallback in CardDrawableImageViewTarget.onResourceReady.
         val targetMatch = CardDrawableImageViewTargetOnResourceReadyFingerprint.matchAll(1..1).single()
         val targetImpl = requireNotNull(targetMatch.method.implementation) {
             "Missing implementation for CardDrawableImageViewTarget.onResourceReady"

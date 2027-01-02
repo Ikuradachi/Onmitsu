@@ -43,6 +43,40 @@ object PlayableAssetCardBindAssetFingerprint : Fingerprint(
     ),
 )
 
+object ShowPageAssetCardViewConstructorFingerprint : Fingerprint(
+    name = "<init>",
+    returnType = "V",
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.CONSTRUCTOR),
+    parameters = listOf("Landroid/content/Context;", "L", "L", "L", "L", "L", "L"),
+    filters = listOf(
+        resourceLiteral(ResourceType.ID, "show_page_asset_card_thumbnail"),
+        resourceLiteral(ResourceType.LAYOUT, "layout_show_page_asset_card"),
+    ),
+)
+
+object ShowPageAssetCardBindAssetFingerprint : Fingerprint(
+    classFingerprint = ShowPageAssetCardViewConstructorFingerprint,
+    returnType = "V",
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
+    parameters = listOf("L", "L"),
+    filters = listOf(
+        string("listener"),
+        methodCall(definingClass = "Landroidx/compose/ui/platform/ComposeView;", name = "setContent"),
+        methodCall(definingClass = "Landroid/view/View;", name = "setOnContextClickListener"),
+    ),
+)
+
+object AssetStatusWatchedClinitFingerprint : Fingerprint(
+    name = "<clinit>",
+    returnType = "V",
+    accessFlags = listOf(AccessFlags.STATIC, AccessFlags.CONSTRUCTOR),
+    parameters = listOf(),
+    filters = listOf(
+        resourceLiteral(ResourceType.DRAWABLE, "ic_replay"),
+        resourceLiteral(ResourceType.STRING, "watched"),
+    ),
+)
+
 object CardDrawableImageViewTargetOnResourceReadyFingerprint : Fingerprint(
     definingClass = "Lcom/ellation/crunchyroll/ui/CardDrawableImageViewTarget;",
     name = "onResourceReady",
