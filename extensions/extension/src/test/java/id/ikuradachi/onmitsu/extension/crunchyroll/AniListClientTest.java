@@ -424,4 +424,105 @@ public class AniListClientTest {
         client.matchEpisodes(eps, "Ten", "");
         assertFalse(client.episodeDataMissing());
     }
+
+    @Test
+    public void aniZip429HonorsRetryAfterAndSkipsRemainingCandidates() throws Exception {
+        AtomicInteger aniZipHits = new AtomicInteger();
+        apiHandler.set((path, body) -> new Response(200, "{\"data\":{\"Page\":{\"media\":["
+                + "{\"id\":101,\"episodes\":1,\"format\":\"TV\",\"title\":{\"userPreferred\":\"One\"},"
+                + "\"startDate\":{\"year\":2025,\"month\":1,\"day\":1}},"
+                + "{\"id\":102,\"episodes\":1,\"format\":\"TV\",\"title\":{\"userPreferred\":\"Two\"},"
+                + "\"startDate\":{\"year\":2025,\"month\":1,\"day\":1}}]}}}"));
+        aniZipHandler.set((path, body) -> {
+            if (aniZipHits.incrementAndGet() == 1) {
+                return new Response(429, "{}", "10");
+            }
+            return new Response(200, "{\"episodes\":{}}");
+        });
+
+        AniListClient client = newClient("tok");
+        List<AniListMatcher.Episode> eps = Collections.singletonList(
+                new AniListMatcher.Episode("Ep 1", LocalDate.of(2025, 1, 1)));
+        client.matchEpisodes(eps, "Show", "");
+        assertEquals(1, aniZipHits.get());
+        assertTrue(client.episodeDataMissing());
+
+        // Still paused after 9s.
+        clock.addAndGet(TimeUnit.SECONDS.toMillis(9));
+        client.matchEpisodes(eps, "Show", "");
+        assertEquals(1, aniZipHits.get());
+        assertTrue(client.episodeDataMissing());
+
+        // Resumes once Retry-After (10s) expires, not 5 minutes later.
+        clock.addAndGet(TimeUnit.SECONDS.toMillis(1));
+        client.matchEpisodes(eps, "Show", "");
+        assertTrue(aniZipHits.get() >= 2);
+        assertFalse(client.episodeDataMissing());
+    }
+
+    @Test
+    public void impossibleStartDateDoesNotFailTheMatch() throws Exception {
+        apiHandler.set((path, body) -> new Response(200, "{\"data\":{\"Page\":{\"media\":["
+                + "{\"id\":601,\"episodes\":1,\"format\":\"TV\",\"title\":{\"userPreferred\":\"Bad\"},"
+                + "\"startDate\":{\"year\":2025,\"month\":2,\"day\":31}},"
+                + "{\"id\":602,\"episodes\":1,\"format\":\"TV\",\"title\":{\"userPreferred\":\"Good\"},"
+                + "\"startDate\":{\"year\":2025,\"month\":1,\"day\":1}}]}}}"));
+        aniZipHandler.set((path, body) -> new Response(200, path.endsWith("602")
+                ? "{\"episodes\":{\"1\":{\"airdate\":\"2025-01-01\",\"title\":{\"en\":\"Ep 1\"}}}}"
+                : "{\"episodes\":{}}"));
+
+        List<AniListMatcher.Episode> eps = Collections.singletonList(
+                new AniListMatcher.Episode("Ep 1", LocalDate.of(2025, 1, 1)));
+        assertEquals(602, newClient("tok").matchEpisodes(eps, "Good", "").get(0).id);
+    }
+
+    @Test
+    public void brokenAniZipReplyIsNotCached() throws Exception {
+        AtomicInteger aniZipHits = new AtomicInteger();
+        apiHandler.set((path, body) -> new Response(200, "{\"data\":{\"Page\":{\"media\":["
+                + "{\"id\":556,\"episodes\":1,\"format\":\"TV\",\"title\":{\"userPreferred\":\"Broken\"},"
+                + "\"startDate\":{\"year\":2025,\"month\":1,\"day\":1}}]}}}"));
+        aniZipHandler.set((path, body) -> new Response(200, aniZipHits.incrementAndGet() == 1
+                ? "{\"episodes\":{\"1\":null}}"
+                : "{\"episodes\":{\"1\":{\"airdate\":\"2025-01-01\",\"title\":{\"en\":\"Ep 1\"}}}}"));
+
+        AniListClient client = newClient("tok");
+        List<AniListMatcher.Episode> eps = Collections.singletonList(
+                new AniListMatcher.Episode("Ep 1", LocalDate.of(2025, 1, 1)));
+        client.matchEpisodes(eps, "Broken", "");
+        assertTrue(client.episodeDataMissing());
+
+        client.matchEpisodes(eps, "Broken", "");
+        assertEquals(2, aniZipHits.get());
+        assertFalse(client.episodeDataMissing());
+    }
+
+    @Test
+    public void aniZipResponseIsCachedPerMediaIdUntilTtlExpires() throws Exception {
+        AtomicInteger aniZipHits = new AtomicInteger();
+        apiHandler.set((path, body) -> new Response(200, "{\"data\":{\"Page\":{\"media\":["
+                + "{\"id\":555,\"episodes\":1,\"format\":\"TV\",\"title\":{\"userPreferred\":\"Cached\"},"
+                + "\"startDate\":{\"year\":2025,\"month\":1,\"day\":1}}]}}}"));
+        aniZipHandler.set((path, body) -> {
+            aniZipHits.incrementAndGet();
+            return new Response(200, "{\"episodes\":{\"1\":{\"airdate\":\"2025-01-01\",\"title\":{\"en\":\"Ep 1\"}}}}");
+        });
+
+        AniListClient client = newClient("tok");
+        List<AniListMatcher.Episode> eps = Collections.singletonList(
+                new AniListMatcher.Episode("Ep 1", LocalDate.of(2025, 1, 1)));
+        client.matchEpisodes(eps, "Cached", "");
+        client.matchEpisodes(eps, "Cached", "");
+        assertEquals(1, aniZipHits.get());
+
+        // After TTL expires, fetches again.
+        clock.addAndGet(AniListClient.ANIZIP_CACHE_TTL_MS);
+        client.matchEpisodes(eps, "Cached", "");
+        assertEquals(2, aniZipHits.get());
+
+        // reset() clears the cache.
+        client.reset();
+        client.matchEpisodes(eps, "Cached", "");
+        assertEquals(3, aniZipHits.get());
+    }
 }

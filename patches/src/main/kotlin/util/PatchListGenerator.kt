@@ -13,15 +13,25 @@ import java.io.File
 import java.net.URLClassLoader
 import java.util.jar.Manifest
 
-fun main() {
-    val patchFiles = setOf(
+fun main(args: Array<String>) {
+    val expectedVersion = args.firstOrNull()?.takeIf { it.isNotBlank() }
+        ?: File("../gradle.properties").takeIf { it.isFile }?.readLines()
+            ?.firstOrNull { it.startsWith("version=") }
+            ?.substringAfter('=')
+            ?.trim()
+    val expectedFile = expectedVersion?.let { File("build/libs/patches-$it.mpp") }
+    val patchFile = if (expectedFile != null && expectedFile.isFile) {
+        expectedFile
+    } else {
         File("build/libs/").listFiles { file ->
             val fileName = file.name
             !fileName.contains("javadoc") &&
-                    !fileName.contains("sources") &&
-                    fileName.endsWith(".mpp")
-        }!!.first()
-    )
+                !fileName.contains("sources") &&
+                fileName.endsWith(".mpp")
+        }?.singleOrNull()
+            ?: error("Expected patches-${expectedVersion ?: "<version>"}.mpp in build/libs/")
+    }
+    val patchFiles = setOf(patchFile)
     val loadedPatches = loadPatchesFromJar(patchFiles)
     URLClassLoader(patchFiles.map { it.toURI().toURL() }.toTypedArray()).use { patchClassLoader ->
         val manifest = patchClassLoader.getResources("META-INF/MANIFEST.MF")

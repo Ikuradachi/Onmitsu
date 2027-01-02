@@ -4,8 +4,8 @@ import java.util.HashSet;
 import java.util.Set;
 
 /**
- * Coordinates player segment auto-skipping across SkipSegmentButtonViewModelImpl
- * and FloatingPlayerPlaybackController flow mappers.
+ * Coordinates player segment auto-skipping in the SkipSegmentButtonViewModelImpl
+ * flow mapper.
  */
 public final class AutoSkipHelper {
 

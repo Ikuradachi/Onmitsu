@@ -6,6 +6,7 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -23,6 +24,7 @@ import java.util.function.BiConsumer;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
@@ -36,7 +38,19 @@ final class AniListClient {
     static final int ANIZIP_TIMEOUT_MS = 5_000;
     static final int ANIZIP_MAX_FAILURES = 2;
     static final long ANIZIP_COOLDOWN_MS = TimeUnit.MINUTES.toMillis(5);
+    static final long ANIZIP_CACHE_TTL_MS = TimeUnit.HOURS.toMillis(1);
+    private static final int ANIZIP_CACHE_MAX_SIZE = 30;
     static final long MAX_RETRY_AFTER_MS = TimeUnit.HOURS.toMillis(1);
+
+    private static final class CachedAniZip {
+        final JSONObject episodes;
+        final long expiresAt;
+
+        CachedAniZip(JSONObject episodes, long expiresAt) {
+            this.episodes = episodes;
+            this.expiresAt = expiresAt;
+        }
+    }
 
     private static final String ENTRY_FIELDS = "id episodes format title{userPreferred} "
             + "startDate{year month day}";
@@ -87,6 +101,13 @@ final class AniListClient {
 
     private final Map<String, JSONArray> searches = new HashMap<>();
     private final Map<Integer, String> titles = new HashMap<>();
+    private final Map<Integer, CachedAniZip> aniZipCache = new LinkedHashMap<Integer, CachedAniZip>(
+            16, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<Integer, CachedAniZip> eldest) {
+            return size() > ANIZIP_CACHE_MAX_SIZE;
+        }
+    };
     private long limitedUntil;
     private int aniZipFailures;
     private long aniZipDisabledUntil;
@@ -210,6 +231,7 @@ final class AniListClient {
     void reset() {
         searches.clear();
         titles.clear();
+        aniZipCache.clear();
         limitedUntil = 0;
         aniZipFailures = 0;
         aniZipDisabledUntil = 0;
@@ -230,13 +252,14 @@ final class AniListClient {
             int id = media.getInt("id");
             titles.put(id, media.getJSONObject("title").optString("userPreferred"));
             if (found.containsKey(id)) continue;
-            JSONObject start = media.getJSONObject("startDate");
             AniListMatcher.Entry entry = new AniListMatcher.Entry(id,
                     media.isNull("episodes") ? null : (Integer) media.getInt("episodes"),
-                    start.isNull("year") || start.isNull("month") || start.isNull("day") ? null
-                            : LocalDate.of(start.getInt("year"), start.getInt("month"), start.getInt("day")));
+                    startDate(media.getJSONObject("startDate")));
 
-            if (clock.getAsLong() < aniZipDisabledUntil) {
+            CachedAniZip cached = aniZipCache.get(id);
+            if (cached != null && clock.getAsLong() < cached.expiresAt) {
+                addAniZipEpisodes(entry, cached.episodes);
+            } else if (clock.getAsLong() < aniZipDisabledUntil) {
                 episodeDataMissing = true;
             } else {
                 try {
@@ -244,15 +267,15 @@ final class AniListClient {
                             .optJSONObject("episodes");
                     aniZipFailures = 0;
                     if (episodes != null) {
-                        for (Iterator<String> keys = episodes.keys(); keys.hasNext(); ) {
-                            String key = keys.next();
-                            if (!key.matches("\\d{1,5}")) continue; // specials: S1, S2...
-                            JSONObject episode = episodes.getJSONObject(key);
-                            JSONObject title = episode.optJSONObject("title");
-                            entry.add(Integer.parseInt(key), parseDate(episode.optString("airdate")),
-                                    title == null || title.isNull("en") ? "" : title.getString("en"));
-                        }
+                        addAniZipEpisodes(entry, episodes);
+                        // Cached only once it parsed, so a broken reply is never reused.
+                        aniZipCache.put(id, new CachedAniZip(episodes, clock.getAsLong() + ANIZIP_CACHE_TTL_MS));
                     }
+                } catch (RateLimitException e) {
+                    episodeDataMissing = true;
+                    aniZipFailures = 0;
+                    aniZipDisabledUntil = Math.max(aniZipDisabledUntil, clock.getAsLong() + e.waitMs);
+                    warn.accept("ani.zip rate limited for " + e.waitMs + " ms", e);
                 } catch (Exception e) {
                     episodeDataMissing = true;
                     warn.accept("ani.zip failed for " + id, e);
@@ -275,6 +298,17 @@ final class AniListClient {
             found.put(id, entry);
         }
         return results;
+    }
+
+    private static void addAniZipEpisodes(AniListMatcher.Entry entry, JSONObject episodes) throws Exception {
+        for (Iterator<String> keys = episodes.keys(); keys.hasNext(); ) {
+            String key = keys.next();
+            if (!key.matches("\\d{1,5}")) continue; // specials: S1, S2...
+            JSONObject episode = episodes.getJSONObject(key);
+            JSONObject title = episode.optJSONObject("title");
+            entry.add(Integer.parseInt(key), parseDate(episode.optString("airdate")),
+                    title == null || title.isNull("en") ? "" : title.getString("en"));
+        }
     }
 
     JSONObject graphql(String query, JSONObject variables, boolean asUser) throws Exception {
@@ -341,6 +375,16 @@ final class AniListClient {
         if (in == null) return "";
         try (Scanner scanner = new Scanner(in, "UTF-8").useDelimiter("\\A")) {
             return scanner.hasNext() ? scanner.next() : "";
+        }
+    }
+
+    /** Null when incomplete or impossible, so one bad entry does not fail the whole search. */
+    private static LocalDate startDate(JSONObject start) throws JSONException {
+        if (start.isNull("year") || start.isNull("month") || start.isNull("day")) return null;
+        try {
+            return LocalDate.of(start.getInt("year"), start.getInt("month"), start.getInt("day"));
+        } catch (DateTimeException e) {
+            return null;
         }
     }
 

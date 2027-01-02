@@ -291,8 +291,8 @@ private fun BytecodePatchContext.patchDownloadHelperOnPrepared(ctx: DownloadQual
     val listTargetReg = overrideCtorInstr.registerE
 
     val liveAfterVideo = (
-        computeLiveInRegisters(instructions, cond88Idx) +
-            computeLiveInRegisters(instructions, condDdIdx)
+        computeLiveInRegisters(implementation, cond88Idx) +
+            computeLiveInRegisters(implementation, condDdIdx)
         ) - listTargetReg
 
     val localRegisterLimit = implementation.registerCount - method.parameterTypes.size - 1

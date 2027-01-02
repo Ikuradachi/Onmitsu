@@ -123,11 +123,6 @@ val autoSkipPatch = bytecodePatch(
             onClickFingerprint = SkipSegmentOnClickFingerprint,
             ctx = ctx,
         )
-        patchFlowMapEmitter(
-            viewModelName = "FloatingPlayerPlaybackController",
-            onClickFingerprint = FloatingPlayerOnClickFingerprint,
-            ctx = ctx,
-        )
     }
 }
 
@@ -267,7 +262,7 @@ private fun BytecodePatchContext.patchFlowMapEmitter(
     }
 
     val (scratchA, scratchB) = findFreeScratchPair(
-        instructions = instructions,
+        implementation = implementation,
         fromIndex = moveObjectIndex,
         registerCount = implementation.registerCount,
         protectedRegs = setOf(vmReg, matchReg, posReg, posReg + 1, resultReg, suspendReg),

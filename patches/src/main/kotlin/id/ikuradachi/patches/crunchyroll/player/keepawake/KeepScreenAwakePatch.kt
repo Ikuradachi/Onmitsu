@@ -114,7 +114,7 @@ val keepScreenAwakePatch = bytecodePatch(
         val paramRegCount = 1 + method.parameterTypes.sumOf { if (it == "J" || it == "D") 2 else 1 }
         val localRegisterLimit = implementation.registerCount - paramRegCount
         val cmpReg = findFreeLowRegister(
-            instructions = instructions,
+            implementation = implementation,
             fromIndex = setKeepScreenOnIdx + 1,
             localRegisterLimit = localRegisterLimit,
             protectedRegs = setOf(playerReg, playerViewReg, keepOnReg),

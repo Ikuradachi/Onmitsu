@@ -4,6 +4,8 @@ import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.builder.BuilderInstruction
 import com.android.tools.smali.dexlib2.builder.BuilderOffsetInstruction
 import com.android.tools.smali.dexlib2.builder.BuilderSwitchPayload
+import com.android.tools.smali.dexlib2.builder.BuilderTryBlock
+import com.android.tools.smali.dexlib2.builder.MutableMethodImplementation
 import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction
@@ -11,7 +13,17 @@ import com.android.tools.smali.dexlib2.iface.instruction.ThreeRegisterInstructio
 import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
 
 internal fun computeLiveInRegisters(
+    implementation: MutableMethodImplementation,
+    fromIndex: Int,
+): Set<Int> = computeLiveInRegisters(
+    instructions = implementation.instructions,
+    tryBlocks = implementation.tryBlocks,
+    fromIndex = fromIndex,
+)
+
+internal fun computeLiveInRegisters(
     instructions: List<BuilderInstruction>,
+    tryBlocks: List<BuilderTryBlock>,
     fromIndex: Int,
 ): Set<Int> {
     val size = instructions.size
@@ -20,6 +32,18 @@ internal fun computeLiveInRegisters(
     val uses = Array(size) { mutableSetOf<Int>() }
     val defs = Array(size) { mutableSetOf<Int>() }
     val succs = Array(size) { emptyList<Int>() }
+    val handlerSuccs = Array(size) { mutableListOf<Int>() }
+
+    for (tryBlock in tryBlocks) {
+        val startIdx = maxOf(0, tryBlock.start.location.index)
+        val endIdx = minOf(tryBlock.end.location.index, size)
+        val handlerIdx = tryBlock.exceptionHandler.handler.location.index
+        if (handlerIdx in 0 until size) {
+            for (i in startIdx until endIdx) {
+                handlerSuccs[i] += handlerIdx
+            }
+        }
+    }
 
     for (i in 0 until size) {
         val instr = instructions[i]
@@ -141,6 +165,8 @@ internal fun computeLiveInRegisters(
             val newLive = mutableSetOf<Int>()
             for (s in succs[i]) newLive += liveIn[s]
             newLive -= defs[i]
+            // A throwing instruction may jump to its handler before committing defs[i].
+            for (h in handlerSuccs[i]) newLive += liveIn[h]
             newLive += uses[i]
             if (newLive != liveIn[i]) {
                 liveIn[i] = newLive
@@ -153,25 +179,25 @@ internal fun computeLiveInRegisters(
 }
 
 internal fun findFreeLowRegister(
-    instructions: List<BuilderInstruction>,
+    implementation: MutableMethodImplementation,
     fromIndex: Int,
     localRegisterLimit: Int,
     protectedRegs: Set<Int> = emptySet(),
 ): Int {
-    val liveAtEntry = computeLiveInRegisters(instructions, fromIndex)
+    val liveAtEntry = computeLiveInRegisters(implementation, fromIndex)
     return (0 until minOf(localRegisterLimit, 16)).firstOrNull {
         it !in liveAtEntry && it !in protectedRegs
     } ?: error("No free 4-bit register available (limit=$localRegisterLimit, live=$liveAtEntry)")
 }
 
 internal fun findFreeScratchPair(
-    instructions: List<BuilderInstruction>,
+    implementation: MutableMethodImplementation,
     fromIndex: Int,
     registerCount: Int,
     protectedRegs: Set<Int>,
     deadBeforeOverwrite: Set<Int> = emptySet(),
 ): Pair<Int, Int> {
-    val liveAtEntry = computeLiveInRegisters(instructions, fromIndex)
+    val liveAtEntry = computeLiveInRegisters(implementation, fromIndex)
     val liveOverwriteConflicts = deadBeforeOverwrite.filter { it in liveAtEntry }
     check(liveOverwriteConflicts.isEmpty()) {
         "Registers $liveOverwriteConflicts are still live at index $fromIndex and cannot be overwritten (live=$liveAtEntry)"

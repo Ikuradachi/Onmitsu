@@ -185,9 +185,21 @@ public class AniListStoreTest {
     @Test
     public void oauthFragmentAndWindowValidation() {
         assertEquals("abc+123", AniListStore.extractAccessToken("token_type=Bearer&access_token=abc%2B123&expires_in=3600"));
+        assertEquals("deadbeef", AniListStore.extractState("access_token=tok&state=deadbeef"));
+        assertNull(AniListStore.extractState("access_token=tok&state="));
         assertNull(AniListStore.extractAccessToken("access_token=&token_type=Bearer"));
         assertNull(AniListStore.extractAccessToken(null));
         assertNull(AniListStore.extractAccessToken("error=access_denied"));
+
+        String s1 = AniListStore.generateLoginState();
+        String s2 = AniListStore.generateLoginState();
+        assertTrue(s1.matches("[0-9a-f]{32}"));
+        assertFalse(s1.equals(s2));
+        assertTrue(AniListStore.isLoginStateValid(s1, s1));
+        assertFalse(AniListStore.isLoginStateValid(s1, s2));
+        assertFalse(AniListStore.isLoginStateValid(s1, null));
+        assertFalse(AniListStore.isLoginStateValid(null, s1));
+        assertFalse(AniListStore.isLoginStateValid("", ""));
 
         long now = 1_000_000L;
         assertTrue(AniListStore.isLoginWindowValid(Long.toString(now - 5_000L), now));
@@ -196,6 +208,32 @@ public class AniListStoreTest {
         assertFalse(AniListStore.isLoginWindowValid(Long.toString(now + 1), now));
         assertFalse(AniListStore.isLoginWindowValid("not-a-number", now));
         assertFalse(AniListStore.isLoginWindowValid(null, now));
+    }
+
+    @Test
+    public void connectIfCurrentRejectsStaleGenerationAfterDeleteAllOrDisconnect() throws Exception {
+        File file = new File(tmp.getRoot(), "gen.properties");
+        AniListStore store = newStore(file, new AtomicInteger(), new AtomicLong(1_000L));
+
+        store.startLogin(1_000L, "nonce1");
+        AniListStore.LoginAttempt first = store.consumeLoginAttempt();
+        assertEquals("1000", first.started);
+        assertEquals("nonce1", first.state);
+        assertNull(store.get(AniListStore.LOGIN_STARTED));
+        assertNull(store.get(AniListStore.LOGIN_STATE));
+
+        store.deleteAll();
+        assertFalse(store.connectIfCurrent("tok1", "alice", first.authGeneration));
+        assertNull(store.user());
+
+        store.startLogin(2_000L, "nonce2");
+        AniListStore.LoginAttempt second = store.consumeLoginAttempt();
+        assertTrue(store.connectIfCurrent("tok2", "alice", second.authGeneration));
+        assertEquals("alice", store.user());
+
+        store.disconnect();
+        assertFalse(store.connectIfCurrent("tok3", "alice", second.authGeneration));
+        assertNull(store.user());
     }
 
     @Test
@@ -270,6 +308,43 @@ public class AniListStoreTest {
     }
 
     @Test
+    public void requeueSeasonRestoresDoneAndDeferredUnmatchedAndSwitchClearsUnmatched() throws Exception {
+        File file = new File(tmp.getRoot(), "requeue.properties");
+        AniListStore store = newStore(file, new AtomicInteger(), new AtomicLong(1_000L));
+        store.connect("tok", "alice");
+
+        Map<String, String> data = new HashMap<>();
+        data.put(AniListStore.DONE + "ep1", "s1");
+        data.put(AniListStore.DONE + "ep2", "s2");
+        data.put(AniListStore.PENDING + "ep_unmatched", "");
+        store.record(data);
+
+        store.deferUnmatchedAll(Arrays.asList("ep_unmatched"), "");
+        assertNull(store.get(AniListStore.PENDING + "ep_unmatched"));
+        assertEquals("", store.get(AniListStore.UNMATCHED + "ep_unmatched"));
+        assertTrue(store.isUnmatched("ep_unmatched"));
+
+        AniListStore reloaded = newStore(file, new AtomicInteger(), new AtomicLong(2_000L));
+        assertEquals("", reloaded.get(AniListStore.UNMATCHED + "ep_unmatched"));
+
+        // forgetMatches alone does not requeue.
+        reloaded.forgetMatches("s2");
+        assertNull(reloaded.get(AniListStore.PENDING + "ep2"));
+
+        // requeueSeason restores s1's DONE and persisted UNMATCHED entries.
+        reloaded.requeueSeason("s1");
+        assertNull(reloaded.get(AniListStore.DONE + "ep1"));
+        assertNull(reloaded.get(AniListStore.UNMATCHED + "ep_unmatched"));
+        assertEquals("", reloaded.get(AniListStore.PENDING + "ep1"));
+        assertEquals("", reloaded.get(AniListStore.PENDING + "ep_unmatched"));
+
+        // Switching accounts clears UNMATCHED keys.
+        reloaded.deferUnmatchedAll(Arrays.asList("ep_old"), "");
+        reloaded.connect("tok2", "bob");
+        assertNull(reloaded.get(AniListStore.UNMATCHED + "ep_old"));
+    }
+
+    @Test
     public void describeAndCurrentEntriesHandleMultiIdSummary() throws Exception {
         File file = new File(tmp.getRoot(), "state.properties");
         AniListStore store = newStore(file, new AtomicInteger(), new AtomicLong(1_000L));
@@ -296,9 +371,12 @@ public class AniListStoreTest {
         setup.put(AniListStore.CHOICE + "dubS1", AniListStore.OFF);
         setup.put(AniListStore.SUMMARY + "subS1", "100:12:12");
         setup.put(AniListStore.MATCH + "subEp1", "100:1:subS1");
+        setup.put(AniListStore.DONE + "subEp1", "subS1");
         store.record(setup);
 
         store.recordOriginal("dubS1", "subS1");
+        assertNull(store.get(AniListStore.DONE + "subEp1"));
+        assertEquals("subS1", store.get(AniListStore.UNMATCHED + "subEp1"));
         assertTrue(store.isOff("dubS1"));
         assertTrue(store.isOff("subS1"));
         assertEquals(AniListStore.OFF, store.get(AniListStore.CHOICE + "subS1"));

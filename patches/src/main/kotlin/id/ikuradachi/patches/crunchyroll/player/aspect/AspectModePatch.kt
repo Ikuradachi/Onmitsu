@@ -100,7 +100,7 @@ val aspectModePatch = bytecodePatch(
             "InternalPlayerViewLayout register p2 out of range in PlayerGesturesLayout.h5: v$p2Reg"
         }
         val scratchReg = findFreeLowRegister(
-            instructions = attachInstructions,
+            implementation = attachImpl,
             fromIndex = iputIdx + 1,
             localRegisterLimit = attachImpl.registerCount - 3,
         )

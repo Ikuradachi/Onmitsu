@@ -108,6 +108,77 @@ public class AniListSyncQueueTest {
     }
 
     @Test
+    public void requeueSeasonResyncsDoneAndDeferredUnmatchedAfterChoiceChange() throws Exception {
+        File file = new File(tmp.getRoot(), "choice.properties");
+        AtomicLong clock = new AtomicLong(10_000L);
+        AniListStore store = newStore(file, clock);
+        store.connect("tok", "alice");
+
+        Map<String, String> pending = new LinkedHashMap<>();
+        pending.put(AniListStore.PENDING + "ep1", "");
+        pending.put(AniListStore.PENDING + "ep2", "");
+        pending.put(AniListStore.PENDING + "ep_off", "");
+        store.record(pending);
+
+        Map<Integer, Integer> synced = new HashMap<>();
+        AniListSyncQueue queue = newQueue(store, synced, clock);
+
+        queue.syncPending(id -> "ep1".equals(id) ? "100:1:s1" : ("ep_off".equals(id) ? "off:s2" : null));
+        assertEquals(Integer.valueOf(1), synced.get(100));
+        assertEquals("s1", store.get(AniListStore.DONE + "ep1"));
+        assertNull(store.get(AniListStore.PENDING + "ep2"));
+        assertEquals("", store.get(AniListStore.UNMATCHED + "ep2"));
+        assertNull(store.get(AniListStore.PENDING + "ep_off"));
+        assertEquals("s2", store.get(AniListStore.UNMATCHED + "ep_off"));
+
+        synced.clear();
+        store.requeueSeason("s1");
+        store.clearUnmatched();
+        queue.clearItemBackoffs();
+        queue.syncPending(id -> "ep1".equals(id) ? "200:1:s1" : ("ep2".equals(id) ? "200:2:s1" : null));
+
+        assertEquals(Integer.valueOf(2), synced.get(200));
+        assertTrue(store.pending().isEmpty());
+        assertNull(store.get(AniListStore.UNMATCHED + "ep1"));
+        assertNull(store.get(AniListStore.UNMATCHED + "ep2"));
+        assertNull(store.get(AniListStore.PENDING + "ep_off"));
+        assertEquals("s1", store.get(AniListStore.DONE + "ep1"));
+        assertEquals("s1", store.get(AniListStore.DONE + "ep2"));
+        // Another season's choice leaves the Off season alone.
+        assertEquals("s2", store.get(AniListStore.UNMATCHED + "ep_off"));
+
+        store.requeueSeason("s2");
+        queue.syncPending(id -> "300:3:s2");
+        assertEquals(Integer.valueOf(3), synced.get(300));
+        assertEquals("s2", store.get(AniListStore.DONE + "ep_off"));
+    }
+
+    @Test
+    public void episodesSyncedBeforeOffResyncWhenAnEntryIsChosenLater() throws Exception {
+        File file = new File(tmp.getRoot(), "off.properties");
+        AtomicLong clock = new AtomicLong(10_000L);
+        AniListStore store = newStore(file, clock);
+        store.connect("tok", "alice");
+
+        Map<String, String> pending = new LinkedHashMap<>();
+        pending.put(AniListStore.PENDING + "ep1", "");
+        store.record(pending);
+        Map<Integer, Integer> synced = new HashMap<>();
+        AniListSyncQueue queue = newQueue(store, synced, clock);
+        queue.syncPending(id -> "100:1:s1");
+
+        // The user turns the season off, restarts the app, and picks an entry later.
+        store.deferUnmatchedAll(store.forgetMatches("s1"), "s1");
+        assertTrue(store.pending().isEmpty());
+        AniListStore restarted = newStore(file, clock);
+        restarted.requeueSeason("s1");
+        newQueue(restarted, synced, clock).syncPending(id -> "200:1:s1");
+
+        assertEquals(Integer.valueOf(1), synced.get(200));
+        assertEquals("s1", restarted.get(AniListStore.DONE + "ep1"));
+    }
+
+    @Test
     public void rateLimitStopsImmediatelyWithoutSyncingRemaining() throws Exception {
         File file = new File(tmp.getRoot(), "state.properties");
         long now = 20_000L;

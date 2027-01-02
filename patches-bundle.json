@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-29T08:22:21",
-  "description": "## [1.4.0](https://github.com/Ikuradachi/Onmitsu/compare/v1.3.0...v1.4.0) (2026-12-29)\n\n### ✨ New Features\n\n* **crunchyroll:** sync AniList when marked as watched ([609b802](https://github.com/Ikuradachi/Onmitsu/commit/609b802a447a0eb80526d8128f729bd8485df343))\n* **crunchyroll:** update default patch selections and options ([e63ca1b](https://github.com/Ikuradachi/Onmitsu/commit/e63ca1b2d004507666bd4288c459e8ab0eb36321)), closes [#FFF066](https://github.com/Ikuradachi/Onmitsu/issues/FFF066) [#202020](https://github.com/Ikuradachi/Onmitsu/issues/202020)\n\n### 🐛 Bug Fixes\n\n* **crunchyroll:** retry AniList sync across ani.zip and Crunchyroll outages ([557e39b](https://github.com/Ikuradachi/Onmitsu/commit/557e39bcbff0682b6783e48781300dffc189c895))",
-  "download_url": "https://github.com/Ikuradachi/Onmitsu/releases/download/v1.4.0/patches-1.4.0.mpp",
+  "created_at": "2027-01-02T15:11:09",
+  "description": "## [1.5.0-dev.1](https://github.com/Ikuradachi/Onmitsu/compare/v1.4.0...v1.5.0-dev.1) (2027-01-02)\n\n### ✨ New Features\n\n* **crunchyroll:** add next episode thumbnail spoiler blur patch ([8ff0b5e](https://github.com/Ikuradachi/Onmitsu/commit/8ff0b5e5e31ccfd5beeb08bf14578b9081976a71))\n* **crunchyroll:** blur show episode list thumbnails and check watched status ([55c4082](https://github.com/Ikuradachi/Onmitsu/commit/55c40820e72bf49ee2f0f8d78b1d6323f301f461))\n\n### 🐛 Bug Fixes\n\n* **crunchyroll:** drop auto-skip hook from Android XR player ([794bd50](https://github.com/Ikuradachi/Onmitsu/commit/794bd503e7b533b8b61ba9db7ba2f3ac9f0fe4e2))",
+  "download_url": "https://github.com/Ikuradachi/Onmitsu/releases/download/v1.5.0-dev.1/patches-1.5.0-dev.1.mpp",
   "signature_download_url": "",
-  "version": "1.4.0"
+  "version": "1.5.0-dev.1"
 }

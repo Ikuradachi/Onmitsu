@@ -2,6 +2,7 @@ package id.ikuradachi.onmitsu.extension.crunchyroll;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -170,11 +171,14 @@ final class AniListSyncQueue {
                 String match = lookup.findMatch(id);
                 backoffs.remove(epKey);
                 if (match == null) {
-                    store.remove(AniListStore.PENDING + id);
-                    store.markUnmatched(id);
+                    store.deferUnmatchedAll(Collections.singletonList(id), "");
                     continue;
                 }
                 String[] parts = match.split(":");
+                if (AniListStore.OFF.equals(parts[0])) {
+                    store.deferUnmatchedAll(Collections.singletonList(id), parts[1]);
+                    continue;
+                }
                 int mediaId = Integer.parseInt(parts[0]);
                 int number = Integer.parseInt(parts[1]);
                 PendingGroup group = groups.computeIfAbsent(mediaId, k -> new PendingGroup());
@@ -186,8 +190,7 @@ final class AniListSyncQueue {
             } catch (AniListClient.PermanentSyncException e) {
                 backoffs.remove(epKey);
                 warn.accept("dropping unrecoverable sync for " + id, e);
-                store.remove(AniListStore.PENDING + id);
-                store.markUnmatched(id);
+                store.deferUnmatchedAll(Collections.singletonList(id), "");
             } catch (AniListClient.RateLimitException e) {
                 warn.accept("match failed for " + id + ", will retry", e);
                 rateLimitUntil = clock.getAsLong() + e.waitMs;
@@ -222,8 +225,7 @@ final class AniListSyncQueue {
             } catch (AniListClient.PermanentSyncException e) {
                 backoffs.remove(mediaKey);
                 warn.accept("dropping unrecoverable sync for media " + mediaId, e);
-                store.dropPending(group.done.keySet());
-                store.markUnmatchedAll(group.done.keySet());
+                store.deferUnmatchedAll(group.done.keySet(), "");
             } catch (AniListClient.RateLimitException e) {
                 warn.accept("sync failed for media " + mediaId + ", will retry", e);
                 rateLimitUntil = clock.getAsLong() + e.waitMs;

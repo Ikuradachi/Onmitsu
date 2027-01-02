@@ -55,9 +55,9 @@ val suppressModalsPatch = bytecodePatch(
     )
     val suppressNotificationPrompt = booleanOption(
         key = "suppressNotificationPrompt",
-        default = true,
+        default = false,
         title = "Suppress notification permission prompt",
-        description = "Prevents the automatic POST_NOTIFICATIONS runtime permission prompt on startup.",
+        description = "Prevents the automatic POST_NOTIFICATIONS runtime permission prompt on startup. On Android 13+, download progress notifications stay hidden until enabled manually in system settings.",
     )
 
     execute {

@@ -257,13 +257,13 @@ private fun BytecodePatchContext.patchPlaybackExceptionHandler(info: PlaybackSta
         clearErrorStateRegs: Boolean,
     ) {
         val regA = findFreeLowRegister(
-            instructions = errorImpl.instructions,
+            implementation = errorImpl,
             fromIndex = insertIdx,
             localRegisterLimit = localRegisterLimit,
             protectedRegs = protectedRegs,
         )
         val regB = findFreeLowRegister(
-            instructions = errorImpl.instructions,
+            implementation = errorImpl,
             fromIndex = insertIdx,
             localRegisterLimit = localRegisterLimit,
             protectedRegs = protectedRegs + regA,
@@ -409,13 +409,13 @@ private fun BytecodePatchContext.patchPlayerEventListener(
     }
     val endProtected = setOf(playerReg, thisReg)
     val endRegA = findFreeLowRegister(
-        instructions = listenerImpl.instructions,
+        implementation = listenerImpl,
         fromIndex = endIfNeIdx + 1,
         localRegisterLimit = localRegisterLimit,
         protectedRegs = endProtected,
     )
     val endRegB = findFreeLowRegister(
-        instructions = listenerImpl.instructions,
+        implementation = listenerImpl,
         fromIndex = endIfNeIdx + 1,
         localRegisterLimit = localRegisterLimit,
         protectedRegs = endProtected + endRegA,
@@ -441,13 +441,13 @@ private fun BytecodePatchContext.patchPlayerEventListener(
     }
     val readyProtected = setOf(playerReg, thisReg, stateEnumReg)
     val readyRegA = findFreeLowRegister(
-        instructions = listenerImpl.instructions,
+        implementation = listenerImpl,
         fromIndex = readyIfNeIdx + 1,
         localRegisterLimit = localRegisterLimit,
         protectedRegs = readyProtected,
     )
     val readyRegB = findFreeLowRegister(
-        instructions = listenerImpl.instructions,
+        implementation = listenerImpl,
         fromIndex = readyIfNeIdx + 1,
         localRegisterLimit = localRegisterLimit,
         protectedRegs = readyProtected + readyRegA,
@@ -472,7 +472,7 @@ private fun BytecodePatchContext.patchPlayerEventListener(
         "Unexpected branch label on PlaybackState mapper call at index $mapCallIdx"
     }
     val stateScratchReg = findFreeLowRegister(
-        instructions = listenerImpl.instructions,
+        implementation = listenerImpl,
         fromIndex = moveStateIdx + 1,
         localRegisterLimit = localRegisterLimit,
         protectedRegs = setOf(thisReg, stateEnumReg),
@@ -643,7 +643,7 @@ private fun BytecodePatchContext.patchHeartbeatListener(
     val paramRegCount = 1 + hbMethod.parameterTypes.sumOf { if (it == "J" || it == "D") 2 else 1 }
     val localRegisterLimit = hbImpl.registerCount - paramRegCount
     val scratchReg = findFreeLowRegister(
-        instructions = hbImpl.instructions,
+        implementation = hbImpl,
         fromIndex = idleSgetIdx,
         localRegisterLimit = localRegisterLimit,
         protectedRegs = setOf(p0Reg, p1Reg, p2Reg, stateEnumReg, idleTempReg),
@@ -775,13 +775,13 @@ private fun BytecodePatchContext.patchOfflineCacheDataSource() {
     val paramRegCount = 1 + createMethod.parameterTypes.sumOf { if (it == "J" || it == "D") 2 else 1 }
     val localRegisterLimit = createImpl.registerCount - paramRegCount
     val cloneReg = findFreeLowRegister(
-        instructions = createImpl.instructions,
+        implementation = createImpl,
         fromIndex = insertIdx,
         localRegisterLimit = localRegisterLimit,
         protectedRegs = setOf(incompleteReg, factoryReg),
     )
     val tmpReg = findFreeLowRegister(
-        instructions = createImpl.instructions,
+        implementation = createImpl,
         fromIndex = insertIdx,
         localRegisterLimit = localRegisterLimit,
         protectedRegs = setOf(incompleteReg, factoryReg, cloneReg),
