@@ -1,3 +1,13 @@
+## [1.5.0-dev.2](https://github.com/Ikuradachi/Onmitsu/compare/v1.5.0-dev.1...v1.5.0-dev.2) (2027-01-02)
+
+### 🐛 Bug Fixes
+
+* **crunchyroll:** fix font/notification defaults, screen lock timer, and AniList resync ([28f11a2](https://github.com/Ikuradachi/Onmitsu/commit/28f11a20d8478024ff41ed556910aaeb8565d451))
+* **crunchyroll:** fix player view leaks, improve lock pill accessibility, and drop dead subtitle prefs ([5674aad](https://github.com/Ikuradachi/Onmitsu/commit/5674aad4600c2e342084487c1cb5f2463ef0947a))
+* **crunchyroll:** guard invalid AniList start dates and cache blur RenderEffect ([fb31f00](https://github.com/Ikuradachi/Onmitsu/commit/fb31f0016b2e400578558b4b84228aef13f1414a))
+* **crunchyroll:** harden register liveness, direct speed injection, signed ASS \fs, and ani.zip handling ([956154b](https://github.com/Ikuradachi/Onmitsu/commit/956154bc6f90e92a1f92b6731fc13a336bad9571))
+* **crunchyroll:** preserve sign styles, harden AniList OAuth/auth races, and pin patch list artifact ([dcbaad9](https://github.com/Ikuradachi/Onmitsu/commit/dcbaad9b7fba2d00bbfcc072e136c9414661022b))
+
 ## [1.5.0-dev.1](https://github.com/Ikuradachi/Onmitsu/compare/v1.4.0...v1.5.0-dev.1) (2027-01-02)
 
 ### ✨ New Features

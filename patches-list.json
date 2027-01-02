@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file.",
-  "version": "1.5.0-dev.1",
+  "version": "1.5.0-dev.2",
   "patches": [
     {
       "name": "1080p download quality",
@@ -1451,19 +1451,19 @@
         {
           "key": "stripArialUnicodeSubFont",
           "title": "Strip Arial Unicode MS subtitle font",
-          "description": "Removes arialuni.woff2 (10.8 MiB) from bundled ASS subtitle fonts and remaps Arial Unicode MS to default.woff2. May cause missing glyphs for CJK typesetting.",
+          "description": "Removes arialuni.woff2 (10.8 MiB) from bundled ASS subtitle fonts and remaps Arial Unicode MS to default.woff2. Causes missing glyphs for CJK (Chinese, Japanese, Korean) subtitles.",
           "required": false,
           "type": "kotlin.Boolean",
-          "default": true,
+          "default": false,
           "values": null
         },
         {
           "key": "stripRegionalSubFonts",
           "title": "Strip regional non-Latin subtitle fonts",
-          "description": "Removes NotoSansKR-Bold.woff2 and 9 regional non-Latin ASS subtitle fonts (3.0 MiB) and remaps them to default.woff2.",
+          "description": "Removes NotoSansKR-Bold.woff2 and 9 regional non-Latin ASS subtitle fonts (3.0 MiB) and remaps them to default.woff2. Causes missing glyphs for Thai, Tamil, Telugu, Bengali, and Korean subtitles.",
           "required": false,
           "type": "kotlin.Boolean",
-          "default": true,
+          "default": false,
           "values": null
         }
       ]
@@ -1555,10 +1555,10 @@
         {
           "key": "suppressNotificationPrompt",
           "title": "Suppress notification permission prompt",
-          "description": "Prevents the automatic POST_NOTIFICATIONS runtime permission prompt on startup.",
+          "description": "Prevents the automatic POST_NOTIFICATIONS runtime permission prompt on startup. On Android 13+, download progress notifications stay hidden until enabled manually in system settings.",
           "required": false,
           "type": "kotlin.Boolean",
-          "default": true,
+          "default": false,
           "values": null
         }
       ]
